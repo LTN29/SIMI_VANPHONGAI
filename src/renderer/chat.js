@@ -11,7 +11,7 @@
   const ls = { get: (k, d) => U.store.get(k, d), set: (k, v) => U.store.set(k, v) }; // lưu tùy chọn nhỏ trên máy
   const EFFORTS = [['', 'Mặc định'], ['low', 'Nhanh'], ['medium', 'Vừa'], ['high', 'Kỹ'], ['xhigh', 'Rất kỹ']];
   // ⚡ Tự động: việc chỉ cần chữ trả lời thẳng (nhanh như chat thường), cần công cụ thì tự chuyển sang Codex
-  const SANDBOX = [['read-only', '🔒 Chỉ đọc', 'Chỉ đọc file, không sửa gì trên máy'], ['workspace-write', '📁 Sửa trong dự án', 'Được tạo/sửa file trong thư mục dự án (khuyên dùng)'], ['danger-full-access', '✅ Tự cho phép mọi lệnh', 'Chạy lệnh và sửa file ở bất kỳ đâu, không hỏi lại – chỉ dùng khi tin tưởng']];
+  const SANDBOX = [['read-only', 'Chỉ đọc', 'Chỉ đọc file, không sửa gì trên máy'], ['workspace-write', 'Sửa trong dự án', 'Được tạo/sửa file trong thư mục dự án (khuyên dùng)'], ['danger-full-access', 'Cho phép mọi lệnh', 'Chạy lệnh và sửa file ở bất kỳ đâu, không hỏi lại – chỉ dùng khi tin tưởng']];
   const SKILL_UI = {
     'simi-tao-anh': ['🎨', 'Tạo ảnh'], 'muse-tao-anh': ['🖼️', 'Tạo ảnh Muse'], 'simi-tao-video': ['🎬', 'Tạo video'], 'simi-doc-pdf': ['📄', 'Đọc PDF'],
     'simi-tim-kiem-web': ['🔎', 'Tìm trên web'], 'simi-doc-trang-web': ['🌐', 'Đọc trang web'], 'simi-trinh-duyet': ['🧭', 'Dùng trình duyệt'],
@@ -20,7 +20,7 @@
     'computer-use': ['🖥️', 'Computer Use (ChatGPT)'], documents: ['📑', 'Tài liệu'], pdf: ['📄', 'PDF'], spreadsheets: ['📗', 'Bảng tính'], presentations: ['📙', 'Trình chiếu'], visualize: ['📊', 'Biểu đồ'],
   };
   const QUICK = ['simi-tao-anh', 'simi-tao-video', 'computer-use', 'simi-trinh-duyet', 'simi-tim-kiem-web', 'simi-doc-pdf', 'simi-tai-lieu', 'simi-chep-loi', 'simi-doc-trang-web'];
-  const skillUi = (s) => SKILL_UI[s.name] || ['🧩', s.name.replace(/^simi-/, '').replace(/-/g, ' ')];
+  const skillUi = (s) => ['', (SKILL_UI[s.name] || [])[1] || s.name.replace(/^simi-/, '').replace(/-/g, ' ')];
 
   const $ = (s, r = document) => r.querySelector(s);
   const ago = (t) => {
@@ -42,8 +42,8 @@
   function build() {
     const { el, icon } = U;
     const tabs = el('div', { class: 'viewtabs', role: 'tablist' },
-      el('button', { 'data-v': 'office', class: 'active', onclick: () => setView('office') }, '🏢 ', el('span', { text: 'Văn phòng' })),
-      el('button', { 'data-v': 'chat', onclick: () => setView('chat') }, '💬 ', el('span', { text: 'Chat' }), el('em', { class: 'vt-dot hidden', id: 'chatRunDot' })));
+      el('button', { 'data-v': 'office', class: 'active', onclick: () => setView('office') }, icon('building'), el('span', { text: 'Văn phòng' })),
+      el('button', { 'data-v': 'chat', onclick: () => setView('chat') }, icon('message'), el('span', { text: 'Chat' }), el('em', { class: 'vt-dot hidden', id: 'chatRunDot' })));
     $('.topbar .brands') ? $('.topbar .brands').after(tabs) : $('.topbar .brand').after(tabs);
 
     const side = el('aside', { class: 'ch-side' },
@@ -53,7 +53,7 @@
         el('button', { class: 'ch-ib ch-fold', id: 'chFold', title: 'Thu gọn danh sách đoạn chat', 'aria-label': 'Thu gọn danh sách đoạn chat', onclick: () => foldSide() }, '«')),
       el('div', { class: 'ch-findrow hidden', id: 'chFindRow' },
         el('input', { class: 'ch-search', id: 'chSearch', placeholder: 'Tìm đoạn chat…', 'aria-label': 'Tìm đoạn chat', oninput: renderSide, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; toggleSearch(false); } } })),
-      el('button', { class: 'ch-sched', id: 'chSchedBtn', title: 'Tự gửi yêu cầu cho AI theo giờ: mỗi sáng, mỗi tuần…', onclick: () => openSchedules() }, el('span', { text: '⏰' }), el('span', { class: 'ch-sched-t', text: 'Tác vụ đã lên lịch' }), el('em', { id: 'chSchedN', class: 'hidden' })),
+      el('button', { class: 'ch-sched', id: 'chSchedBtn', title: 'Tự gửi yêu cầu cho AI theo giờ: mỗi sáng, mỗi tuần…', onclick: () => openSchedules() }, icon('clock'), el('span', { class: 'ch-sched-t', text: 'Tác vụ đã lên lịch' }), el('em', { id: 'chSchedN', class: 'hidden' })),
       el('div', { class: 'ch-list', id: 'chList' }),
       el('div', { class: 'ch-ext', id: 'chExt' }),
       el('button', { class: 'ch-status', id: 'chStatus', onclick: () => U.openAccounts() }));
@@ -63,21 +63,21 @@
       el('div', { class: 'ch-composer', id: 'chComposer' },
         el('div', { class: 'ch-drop', text: 'Thả ảnh hoặc file vào đây' }),
         el('div', { class: 'ch-atts', id: 'chAtts' }),
-        el('textarea', { id: 'chInput', rows: 1, placeholder: 'Nhắn cho SIMI…  (gõ / chọn skill · @ gọi plugin như Máy tính · dán ảnh bằng Ctrl+V)' }),
+        el('textarea', { id: 'chInput', rows: 1, placeholder: 'Nhắn cho SIMI…  Gõ / để chọn skill, @ để gọi plugin' }),
         el('div', { class: 'ch-skillpop hidden', id: 'chSkillPop' }),
         el('div', { class: 'ch-bar' },
           el('button', { class: 'cb who', id: 'chWho', title: 'Nhân sự phụ trách đoạn chat này', onclick: (e) => openWhoMenu(e.currentTarget) }),
-          el('button', { class: 'cb', title: 'Đính kèm ảnh / file', onclick: pickFiles }, icon('plus')),
+          el('button', { class: 'cb', title: 'Đính kèm ảnh / file', 'aria-label': 'Đính kèm ảnh / file', onclick: pickFiles }, icon('plus')),
           el('button', { class: 'cb skill', title: 'Gọi skill', onclick: () => { const ta = $('#chInput'); if (!/(^|\s)\/\S*$/.test(ta.value)) ta.value += (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + '/'; ta.focus(); onInput(); } }, '/ Skill'),
-          el('button', { class: 'cb web', id: 'chBrowserBtn', title: 'Mở / đóng trình duyệt cạnh khung chat (AI thao tác ngay tại đây)', onclick: () => window.VPBrowser && window.VPBrowser.toggle() }, '🌐', el('span', { class: 'cbl', text: ' Trình duyệt' })),
-          el('button', { class: 'cb tools', id: 'chTools', title: 'Computer Use, trình duyệt SIMI, plugin', onclick: (e) => openTools(e.currentTarget) }, '🧰', el('span', { class: 'cbl', text: ' Công cụ' })),
+          el('button', { class: 'cb web', id: 'chBrowserBtn', 'aria-label': 'Trình duyệt', title: 'Mở / đóng trình duyệt cạnh khung chat (AI thao tác ngay tại đây)', onclick: () => window.VPBrowser && window.VPBrowser.toggle() }, icon('globe'), el('span', { class: 'cbl', text: 'Trình duyệt' })),
+          el('button', { class: 'cb tools', id: 'chTools', 'aria-label': 'Công cụ', title: 'Computer Use, trình duyệt SIMI, plugin', onclick: (e) => openTools(e.currentTarget) }, icon('sliders'), el('span', { class: 'cbl', text: 'Công cụ' })),
           el('select', { class: 'cs', id: 'chModel', title: 'Model (theo Combo của bạn)', onchange: (e) => {
             const v = e.target.value;
             if (v.startsWith(CUSTOM)) return askCustomModel(v.slice(CUSTOM.length));
             if (v.startsWith(PREFS)) { renderBar(); return U.openModelPrefs(v.slice(PREFS.length), groupName(v.slice(PREFS.length))); }
             return setThreadOpt('model', v);
           } }),
-          el('select', { class: 'cs small', id: 'chEffort', title: 'Mức suy nghĩ', onchange: (e) => setThreadOpt('effort', e.target.value) }, EFFORTS.map(([v, l]) => el('option', { value: v, text: '🧠 ' + l }))),
+          el('select', { class: 'cs small', id: 'chEffort', title: 'Mức suy nghĩ', onchange: (e) => setThreadOpt('effort', e.target.value) }, EFFORTS.map(([v, l]) => el('option', { value: v, text: 'Suy nghĩ ' + l.toLowerCase() }))),
           el('select', { class: 'cs small', id: 'chSandbox', title: 'Quyền trên máy', onchange: (e) => setThreadOpt('sandbox', e.target.value) }, SANDBOX.map(([v, l, d]) => el('option', { value: v, text: l, title: d }))),
           el('span', { class: 'grow' }),
           el('button', { class: 'ch-send', id: 'chSend', title: 'Gửi (Enter)', onclick: sendOrStop }, icon('send')))));
@@ -319,10 +319,10 @@
     }
     const nArch = C.threads.filter((t) => t.archived).length;
     list.append(el('button', { class: 'ch-archived', onclick: openArchived, title: 'Đoạn chat đã lưu trữ (của app và ChatGPT Work)' }, icon('archive'), 'Đã lưu trữ', nArch ? el('em', { text: String(nArch) }) : null));
-    list.append(el('button', { class: 'ch-archived ch-recover', onclick: openRecover, title: 'Lấy lại đoạn chat đã xoá hoặc bị mất tin (từ bản sao lưu tự động trên máy)' }, el('span', { class: 'ic', text: '🛟' }), 'Khôi phục đoạn chat', C.nRecover ? el('em', { text: String(C.nRecover) }) : null));
+    list.append(el('button', { class: 'ch-archived ch-recover', onclick: openRecover, title: 'Lấy lại đoạn chat đã xoá hoặc bị mất tin (từ bản sao lưu tự động trên máy)' }, U.icon('refresh'), 'Khôi phục đoạn chat', C.nRecover ? el('em', { text: String(C.nRecover) }) : null));
     const ext = $('#chExt');
-    ext.replaceChildren(el('span', { text: C.extErr ? '⚠️ ' + C.extErr : C.extLoading || C.extWait ? 'Đang đọc lịch sử ChatGPT Work…' : `🔗 Liên thông ChatGPT Work · ${C.external.length} đoạn chưa mở` }),
-      el('button', { class: 'linkbtn small', title: 'Đọc lại lịch sử từ ChatGPT Work / Codex', disabled: C.extLoading, onclick: () => { C.extTries = 0; loadExternal(true); } }, '⟳'));
+    ext.replaceChildren(el('span', { text: C.extErr ? C.extErr : C.extLoading || C.extWait ? 'Đang đọc lịch sử ChatGPT Work…' : `ChatGPT Work · ${C.external.length} đoạn chưa mở` }),
+      el('button', { class: 'linkbtn small', title: 'Đọc lại lịch sử từ ChatGPT Work / Codex', disabled: C.extLoading, onclick: () => { C.extTries = 0; loadExternal(true); } }, U.icon('refresh')));
     ext.classList.toggle('bad', !!C.extErr);
     const dot = $('#chatRunDot'); if (dot) dot.classList.toggle('hidden', !C.running.size);
   }
@@ -575,7 +575,7 @@
     const cur = curAgent();
     const menu = el('div', { class: 'who-menu' }, el('div', { class: 'sph', text: 'Ai phụ trách đoạn chat này?' }),
       ...agents().map((a) => el('button', { class: 'wm' + (cur && cur.id === a.id ? ' on' : ''), onclick: () => { menu.remove(); setAgent(a.id); } },
-        U.avatar(a, 30), el('div', {}, el('b', { text: a.name + (a.isManager ? ' ★' : '') }), el('small', { text: `${a.title} · ${a.source === 'simi' ? (a.model ? modelLabel(a.model) : 'SIMI mặc định') : 'dùng model SIMI đang chọn'}` })))));
+        U.avatar(a, 30), el('div', {}, el('b', { text: a.name }), el('small', { text: `${a.title} · ${a.source === 'simi' ? (a.model ? modelLabel(a.model) : 'SIMI mặc định') : 'dùng model SIMI đang chọn'}` })))));
     document.body.append(menu);
     const r = anchor.getBoundingClientRect();
     menu.style.left = r.left + 'px'; menu.style.top = (r.top - menu.offsetHeight - 8) + 'px';
@@ -609,14 +609,14 @@
     const title = el('input', { class: 'ch-tin', value: t.title, maxlength: 80, title: 'Bấm để đổi tên', onchange: async (e) => { C.cur = await window.vp.chat.update(t.id, { title: e.target.value.trim() || 'Đoạn chat' }); loadThreads(); } });
     h.replaceChildren(
       a ? U.avatar(a, 34) : el('img', { class: 'ch-hicon', src: 'icon.png', alt: '' }),
-      el('div', { class: 'ch-title' }, title, el('small', {}, a ? `Phụ trách: ${a.name} · ${a.title} · ` : '', `${t.messages.filter((m) => m.role === 'user').length} lượt hỏi`,
-        el('button', { class: 'ch-memo', title: 'Ghi nhớ của đoạn chat: phần cũ được tóm gọn để AI trả lời nhanh hơn mà vẫn nhớ; bạn cũng ghi sẵn thông tin sản phẩm, giọng văn… ở đây. Bấm để xem / sửa.', onclick: () => openMemo(t) }, t.memo && t.memo.text ? (t.memo.upTo ? ` · 🧠 Nhớ gọn ${t.memo.upTo} tin` : ' · 🧠 Có ghi nhớ') : ' · 🧠 Ghi nhớ'))),
+      el('div', { class: 'ch-title' }, title, el('small', {}, a ? `${a.name} · ${a.title} · ` : '', `${t.messages.filter((m) => m.role === 'user').length} lượt hỏi`,
+        el('button', { class: 'ch-memo', title: 'Ghi nhớ của đoạn chat: phần cũ được tóm gọn để AI trả lời nhanh hơn mà vẫn nhớ; bạn cũng ghi sẵn thông tin sản phẩm, giọng văn… ở đây. Bấm để xem / sửa.', onclick: () => openMemo(t) }, t.memo && t.memo.text ? (t.memo.upTo ? ` · Nhớ gọn ${t.memo.upTo} tin` : ' · Có ghi nhớ') : ' · Ghi nhớ'))),
       el('span', { class: 'grow' }),
-      el('button', { class: 'chip', title: t.project || 'Thư mục chat mặc định', onclick: () => window.vp.chat.openDir(t.project || '') }, icon('folder'), projName(t.project)),
-      el('button', { class: 'btn icon mini', title: t.pinned ? 'Bỏ ghim' : 'Ghim lên đầu', onclick: async () => { C.cur = await window.vp.chat.update(t.id, { pinned: !t.pinned }); loadThreads(); renderHead(); } }, t.pinned ? '📌' : '📍'),
-      el('button', { class: 'btn icon mini', title: 'Lên lịch: tự chạy lại yêu cầu của đoạn chat này theo giờ', disabled: !t.messages.some((m) => m.role === 'user'), onclick: () => scheduleFrom(t) }, '⏰'),
-      el('button', { class: 'btn icon mini', title: 'Lưu trữ đoạn chat', disabled: C.running.has(t.id), onclick: () => archiveThreads([t], true) }, '📦'),
-      el('button', { class: 'btn icon mini', title: 'Xóa đoạn chat', disabled: C.running.has(t.id), onclick: () => askDelete([t]) }, '🗑'));
+      el('button', { class: 'ch-hchip', title: t.project || 'Thư mục chat mặc định', onclick: () => window.vp.chat.openDir(t.project || '') }, icon('folder'), projName(t.project)),
+      el('button', { class: 'ch-hb' + (t.pinned ? ' on' : ''), title: t.pinned ? 'Bỏ ghim' : 'Ghim lên đầu', 'aria-label': t.pinned ? 'Bỏ ghim' : 'Ghim lên đầu', 'aria-pressed': String(!!t.pinned), onclick: async () => { C.cur = await window.vp.chat.update(t.id, { pinned: !t.pinned }); loadThreads(); renderHead(); } }, icon('pin')),
+      el('button', { class: 'ch-hb', title: 'Lên lịch: tự chạy lại yêu cầu của đoạn chat này theo giờ', 'aria-label': 'Lên lịch', disabled: !t.messages.some((m) => m.role === 'user'), onclick: () => scheduleFrom(t) }, icon('clock')),
+      el('button', { class: 'ch-hb', title: 'Lưu trữ đoạn chat', 'aria-label': 'Lưu trữ đoạn chat', disabled: C.running.has(t.id), onclick: () => archiveThreads([t], true) }, icon('archive')),
+      el('button', { class: 'ch-hb danger', title: 'Xóa đoạn chat', 'aria-label': 'Xóa đoạn chat', disabled: C.running.has(t.id), onclick: () => askDelete([t]) }, icon('trash')));
   }
 
   function renderBar() {
@@ -633,12 +633,12 @@
     }
     // không có SIMI lẫn ChatGPT thì "Mặc định của Codex" không chạy được → chọn sẵn model đầu tiên của tài khoản đang có
     if (!cur && C.engine === 'accounts' && !C.models.some((m) => m.source === 'codex-cli')) cur = C.models[0].id;
-    const opt = (m) => el('option', { value: m.id, text: (m.source ? '' : '✨ ') + m.label + (m.speedTag ? '  ' + m.speedTag : ''), title: (m.note || m.id) + (m.speedTag ? ' · tốc độ đo thật trên Gateway 6 giờ qua (thời gian tới chữ đầu tiên)' : '') });
+    const opt = (m) => el('option', { value: m.id, text: m.label + (m.speedTag ? '  ' + m.speedTag : ''), title: (m.note || m.id) + (m.speedTag ? ' · tốc độ đo thật trên Gateway 6 giờ qua (thời gian tới chữ đầu tiên)' : '') });
     const groups = [...new Set(C.models.map((m) => m.group || ''))];
     const hasGpt = C.models.some((m) => m.source === 'codex-cli');
-    sel.replaceChildren(el('option', { value: '', text: '✨ ' + (C.defaultModel ? `Mặc định (${modelLabel(C.defaultModel)})` : C.engine !== 'simi' && hasGpt ? 'Mặc định (tài khoản ChatGPT)' : 'Mặc định của Codex') }),
+    sel.replaceChildren(el('option', { value: '', text: (C.defaultModel ? `Mặc định (${modelLabel(C.defaultModel)})` : C.engine !== 'simi' && hasGpt ? 'Mặc định (tài khoản ChatGPT)' : 'Mặc định của Codex') }),
       ...(groups.length > 1 ? groups.map((g) => el('optgroup', { label: g }, C.models.filter((m) => (m.group || '') === g).map(opt))) : C.models.map(opt)));
-    if (cur && !C.models.some((m) => m.id === cur)) sel.append(el('option', { value: cur, text: '✨ ' + cur }));
+    if (cur && !C.models.some((m) => m.id === cur)) sel.append(el('option', { value: cur, text: cur }));
     sel.value = cur;
     const m = C.models.find((x) => x.id === (cur || C.defaultModel));
     const eff = $('#chEffort');
@@ -724,23 +724,23 @@
         el('ol', { class: 'setup-steps' },
           el('li', {}, el('b', { text: 'Sao chép key team ' }), 'mà IT đã gửi cho bạn.'),
           el('li', {}, 'Bấm ', el('b', { text: 'Cài đặt SIMI' }), ', dán key vào ô rồi bấm ', el('b', { text: 'Cài đặt' }), ' – app tự cài, không cần mở PowerShell.'),
-          el('li', {}, 'Thấy ', el('b', { text: '🎉 Xong' }), ' là bắt đầu chat được.')),
+          el('li', {}, 'Thấy ', el('b', { text: 'Xong' }), ' là bắt đầu chat được.')),
         el('div', { class: 'row' }, ...[
           el('button', { class: 'btn primary', onclick: () => window.VPSimiSetup.open({ mode: 'install', status: st }) }, icon('bolt'), 'Cài đặt SIMI'),
-          !st.desktop ? el('button', { class: 'btn', title: 'App Codex chính thức của OpenAI (Microsoft Store)', onclick: () => window.vp.simi.getCodex().then(() => U.toast('Đã mở trang tải Codex')).catch(() => {}) }, '⬇️ Tải Codex') : null,
+          !st.desktop ? el('button', { class: 'btn', title: 'App Codex chính thức của OpenAI (Microsoft Store)', onclick: () => window.vp.simi.getCodex().then(() => U.toast('Đã mở trang tải Codex')).catch(() => {}) }, icon('download'), 'Tải Codex') : null,
           el('button', { class: 'btn', onclick: () => loadMeta(true).then(() => { renderMain(); U.refreshAccounts(); }) }, icon('refresh'), 'Kiểm tra lại')].filter(Boolean)),
         el('small', { class: 'dim', text: st.codex && !st.codex.installed ? 'Máy chưa có Codex – SIMI sẽ tự cài khi bạn bấm Cài đặt.' : st.configured && !st.hasKey ? 'Đã có cấu hình nhưng thiếu key team – bấm Cài đặt SIMI và dán lại key.' : '' }));
     }
     const sk = QUICK.map((n) => C.skills.find((s) => s.name === n)).filter(Boolean).slice(0, 8);
     return el('div', { class: 'ch-hello' },
-      a ? U.avatar(a, 84) : el('img', { src: 'icon.png', class: 'hello-icon', alt: '' }),
-      el('h2', { text: a ? `Chào sếp! ${a.name} đây 👋` : 'Hôm nay mình làm gì nhỉ? ✨' }),
+      a ? U.avatar(a, 56) : el('img', { src: 'icon.png', class: 'hello-icon', alt: '' }),
+      el('h2', { text: a ? `Chào sếp, ${a.name} đây` : 'Hôm nay mình làm gì nhỉ?' }),
       el('p', { text: a ? `${a.title} · ${a.role}` : 'Hỏi gì cũng được, dán ảnh, kéo file vào, hoặc chọn một skill bên dưới.' }),
       sk.length ? el('div', { class: 'qskills' }, sk.map((s) => { const [e, l] = skillUi(s); return el('button', { class: 'qs', title: s.description, onclick: () => insertSkill(s.name) }, el('span', { class: 'qe', text: e }), el('b', { text: l }), el('small', { text: s.description.slice(0, 70) })); })) : null,
-      el('button', { class: 'linkbtn qs-add', onclick: () => openSkillManager(C.skills.some((s) => s.mine) ? 'mine' : 'new') }, '📚 Thêm skill của riêng bạn / quản lý skill'),
+      el('button', { class: 'linkbtn qs-add', onclick: () => openSkillManager(C.skills.some((s) => s.mine) ? 'mine' : 'new') }, 'Thêm skill của riêng bạn / quản lý skill'),
       el('div', { class: 'qtips' },
-        el('span', {}, '⌨️ ', el('b', { text: '/' }), ' chọn skill'), el('span', {}, '🖱️ ', el('b', { text: '@' }), ' gọi Máy tính, plugin'), el('span', {}, '📋 ', el('b', { text: 'Ctrl+V' }), ' dán ảnh'),
-        el('span', {}, '📁 ', el('b', { text: projName(C.cur ? C.cur.project : '') }), ' là thư mục làm việc')));
+        el('span', {}, el('b', { text: '/' }), ' chọn skill'), el('span', {}, el('b', { text: '@' }), ' gọi Máy tính, plugin'), el('span', {}, el('b', { text: 'Ctrl+V' }), ' dán ảnh'),
+        el('span', {}, el('b', { text: projName(C.cur ? C.cur.project : '') }), ' là thư mục làm việc')));
   }
 
   // $skill và @plugin trong tin nhắn → nhãn màu
@@ -753,10 +753,10 @@
       if (m.index > last) out.push(text.slice(last, m.index));
       if (m[2]) {
         const x = mentions.find((y) => y.name.toLowerCase() === m[2].toLowerCase());
-        out.push(el('span', { class: 'skchip mention', title: x.kind === 'plugin' ? 'Plugin ' + x.id : 'Công cụ của Văn Phòng AI' }, (x.kind === 'tool' ? (x.id === 'vp_computer' ? '🖱️ ' : x.id === 'vp_browser' ? '🌐 ' : x.id === 'canva_web' ? '🎨 ' : '🧭 ') : /computer/i.test(x.id) ? '🖥️ ' : '🧩 ') + x.name));
+        out.push(el('span', { class: 'skchip mention', title: x.kind === 'plugin' ? 'Plugin ' + x.id : 'Công cụ của Văn Phòng AI' }, x.name));
       } else {
         const s = C.skills.find((x) => x.name === m[1]);
-        out.push(s ? el('span', { class: 'skchip', title: s.description }, skillUi(s)[0] + ' ' + skillUi(s)[1]) : m[0]);
+        out.push(s ? el('span', { class: 'skchip', title: s.description }, skillUi(s)[1]) : m[0]);
       }
       last = m.index + m[0].length;
     }
@@ -777,7 +777,7 @@
         if (!u) return;
         if (C.imgCache.size > 300) C.imgCache.delete(C.imgCache.keys().next().value);
         C.imgCache.set(path, u); img.src = u;
-      }).catch(() => img.replaceWith(el('span', { class: 'fchip', text: '🖼 ' + (name || 'ảnh') })));
+      }).catch(() => img.replaceWith(el('span', { class: 'fchip', text: name || 'ảnh' })));
     }
     return img;
   }
@@ -788,12 +788,12 @@
       el('div', { class: 'ubub' },
         m.attachments && m.attachments.length ? el('div', { class: 'matts' }, m.attachments.map((a) => a.image
           ? el('button', { class: 'mimg', title: a.path, onclick: () => window.vp.chat.openFile(a.path) }, thumb(a.path, a.name))
-          : el('button', { class: 'fchip', title: a.path, onclick: () => window.vp.chat.openFile(a.path) }, '📎 ' + a.name))) : null,
+          : el('button', { class: 'fchip', title: a.path, onclick: () => window.vp.chat.openFile(a.path) }, U.icon('file'), a.name))) : null,
         m.text ? el('div', { class: 'mtext' }, skillChips(m.text, m.mentions || [])) : null),
       m.text || (m.attachments && m.attachments.length) ? el('div', { class: 'uact' },
-        el('button', { class: 'linkbtn small', title: 'Sửa tin nhắn rồi gửi lại (các câu trả lời phía sau sẽ được thay mới)', onclick: (e) => editMsg(e.currentTarget.closest('.cmsg'), m) }, '✏️ Sửa'),
+        el('button', { class: 'linkbtn small', title: 'Sửa tin nhắn rồi gửi lại (các câu trả lời phía sau sẽ được thay mới)', onclick: (e) => editMsg(e.currentTarget.closest('.cmsg'), m) }, 'Sửa'),
         m.text ? el('button', { class: 'linkbtn small', title: 'Chép yêu cầu', onclick: () => { navigator.clipboard.writeText(m.text); U.toast('Đã chép yêu cầu'); } }, U.icon('copy'), 'Chép') : null,
-        el('button', { class: 'linkbtn small', title: 'Tạo tác vụ đã lên lịch với đúng yêu cầu này', onclick: () => scheduleFrom(C.cur, m.text) }, '⏰ Lên lịch')) : null);
+        el('button', { class: 'linkbtn small', title: 'Tạo tác vụ đã lên lịch với đúng yêu cầu này', onclick: () => scheduleFrom(C.cur, m.text) }, 'Lên lịch')) : null);
   }
 
   // ✏️ sửa tin đã gửi: hiện ô sửa ngay tại chỗ; Gửi lại = bỏ tin này và mọi câu trả lời phía sau, gửi bản mới
@@ -828,8 +828,6 @@
     requestAnimationFrame(() => { fit(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
   }
 
-  const STEP_IC = { cmd: '⌘', tool: '🧩', web: '🔎', file: '📝', think: '💭', plan: '🗒️' };
-  const TOOL_IC = { vp_browser: '🌐', 'computer-use': '🖥️', cua_repl: '🖥️', simi_browser: '🧭', vp_computer: '🖱️' };
   const STEP_NAME = { cmd: 'Chạy lệnh', tool: 'Công cụ', web: 'Tìm web', file: 'Sửa file', think: 'Suy nghĩ', plan: 'Kế hoạch' };
 
   const secText = (ms) => (ms < 60000 ? Math.round(ms / 1000) + 's' : Math.floor(ms / 60000) + 'p' + String(Math.round((ms % 60000) / 1000)).padStart(2, '0'));
@@ -839,7 +837,7 @@
     if (!m.ms || !steps.length) return null;
     const tool = Math.min(m.ms, steps.reduce((a, b) => a + b.ms, 0));
     const top = [...steps].sort((a, b) => b.ms - a.ms).slice(0, 3).map((b) => `${String(b.title || STEP_NAME[b.sk] || 'Bước').replace(/\s+/g, ' ').slice(0, 60)}: ${secText(b.ms)}`);
-    return U.el('span', { class: 'mtime', text: `🔧 công cụ ${secText(tool)} · 🧠 AI ${secText(Math.max(0, m.ms - tool))}`, title: 'Bước lâu nhất:\n' + top.join('\n') });
+    return U.el('span', { class: 'mtime', text: `Công cụ ${secText(tool)} · AI ${secText(Math.max(0, m.ms - tool))}`, title: 'Bước lâu nhất:\n' + top.join('\n') });
   }
   function stepEl(s) {
     const { el } = U;
@@ -850,7 +848,7 @@
       : s.output || s.shot ? el('div', { class: 'sdetail' }, s.output ? el('pre', { text: s.output }) : null,
         s.shot ? el('button', { class: 'sshot', title: 'Ảnh màn hình – bấm để mở', onclick: () => window.vp.chat.openFile(s.shot) }, thumb(s.shot, 'màn hình')) : null) : null;
     const row = el(detail ? 'details' : 'div', { class: 'step' + (live ? ' live' : '') + (bad ? ' bad' : '') },
-      el(detail ? 'summary' : 'div', { class: 'srow' }, el('span', { class: 'sic', text: TOOL_IC[s.server] || STEP_IC[s.sk] || '•' }), el('b', { text: STEP_NAME[s.sk] || 'Bước' }),
+      el(detail ? 'summary' : 'div', { class: 'srow' }, el('span', { class: 'sic' }), el('b', { text: STEP_NAME[s.sk] || 'Bước' }),
         el('code', { text: String(s.title || '').replace(/\s+/g, ' ').slice(0, 160) }), s.ms >= 1000 ? el('span', { class: 'sms' + (s.ms >= 30000 ? ' slow' : ''), text: secText(s.ms), title: 'Thời gian chạy bước này' }) : null,
         live ? el('span', { class: 'spin' }) : bad ? el('span', { class: 'sx', text: '✕' }) : el('span', { class: 'sok', text: '✓' })),
       detail);
@@ -883,7 +881,7 @@
           const live = steps.some((s) => s.status === 'in_progress') || (m.status === 'running' && i + cnt === blocks.length);
           const kinds = [...new Set(steps.map((s) => STEP_NAME[s.sk]))].join(' · ');
           const key = (C.cur ? C.cur.id : '') + ':' + m.ts + ':' + i;
-          group = el('details', { class: 'csteps' + (live ? ' live' : ''), ontoggle: (e) => { C.open['s' + key] = e.target.open; } }, el('summary', {}, live ? el('span', { class: 'spin' }) : el('span', { text: '⚙️' }), ` ${cnt} bước`, el('small', { text: ' · ' + kinds })));
+          group = el('details', { class: 'csteps' + (live ? ' live' : ''), ontoggle: (e) => { C.open['s' + key] = e.target.open; } }, el('summary', {}, live ? el('span', { class: 'spin' }) : el('span', { class: 'cchev' }), `${cnt} bước`, el('small', { text: ' · ' + kinds })));
           if (C.open['s' + key] || (live && C.open['s' + key] !== false)) group.open = true;
           if (!live) group._sig = 'S' + key + ':' + steps.map((s) => s.id + s.status + (s.exit ?? '') + '/' + (s.ms ?? '')).join(',');
           body.append(group);
@@ -892,7 +890,7 @@
       } else {
         group = null;
         if (b.kind === 'text') { const d = el('div', { class: 'md', html: mdHtml(b.text) }); d._sig = 'T' + b.text; body.append(d); }
-        else if (b.kind === 'note') { const d = el('div', { class: 'mnote', text: '⚠️ ' + b.text }); d._sig = 'N' + b.text; body.append(d); }
+        else if (b.kind === 'note') { const d = el('div', { class: 'mnote', text: b.text }); d._sig = 'N' + b.text; body.append(d); }
         else if (b.kind === 'ask') body.append(askEl(b, m));
       }
     });
@@ -900,23 +898,24 @@
     else if (m.status === 'running' && blocks.length && blocks[blocks.length - 1].kind === 'text') body.append(el('div', { class: 'typing small' }, el('i'), el('i'), el('i')));
     if (m.files && m.files.length) {
       body.append(el('div', { class: 'mfiles' }, m.files.map((f) => el('div', { class: 'mfile' + (f.image ? ' img' : '') },
-        f.image ? el('button', { class: 'mprev', title: 'Mở ảnh', onclick: () => window.vp.chat.openFile(f.path) }, thumb(f.path, f.name)) : el('span', { class: 'fic', text: fileIcon(f.name) }),
+        f.image ? el('button', { class: 'mprev', title: 'Mở ảnh', onclick: () => window.vp.chat.openFile(f.path) }, thumb(f.path, f.name)) : el('span', { class: 'fic', text: fileExt(f.name) }),
         el('div', { class: 'fmeta' }, el('b', { text: f.name, title: f.path }),
           el('span', {}, el('button', { class: 'linkbtn small', text: 'Mở', onclick: () => window.vp.chat.openFile(f.path) }), ' · ', el('button', { class: 'linkbtn small', text: 'Mở thư mục', onclick: () => window.vp.chat.showFile(f.path) })))))));
     }
-    if (m.error) body.append(el('div', { class: 'merr' }, el('span', { text: (m.status === 'stopped' ? '⏹ ' : '⚠️ ') + m.error }),
+    if (m.error) body.append(el('div', { class: 'merr' + (m.status === 'stopped' ? ' stopped' : '') }, el('span', { text: m.error }),
       m.status !== 'stopped' && /SIMI|Codex|key/i.test(m.error) ? el('button', { class: 'btn mini', text: 'Mở Kết nối', onclick: () => U.openAccounts() }) : null));
     const txt = blocks.filter((b) => b.kind === 'text').map((b) => b.text).join('\n\n');
     const foot = el('div', { class: 'mfoot' },
       el('span', { text: modelLabel(m.model) }),
-      m.ms ? el('span', { text: (m.fast ? '⚡ ' : '') + (m.ms / 1000).toFixed(1) + ' giây', title: m.fast ? 'Trả lời nhanh: gửi thẳng tới model, không qua các bước công cụ' : '' }) : null,
+      m.ms ? el('span', { text: (m.ms / 1000).toFixed(1).replace('.', ',') + ' giây', title: m.fast ? 'Trả lời nhanh: gửi thẳng tới model, không qua các bước công cụ' : '' }) : null,
       timeSplit(m, blocks),
       txt ? el('button', { class: 'linkbtn small', onclick: () => { navigator.clipboard.writeText(txt); U.toast('Đã chép câu trả lời'); } }, icon('copy'), 'Chép') : null);
     return el('div', { class: 'cmsg bot' + (m.status === 'running' ? ' running' : '') },
       a ? U.avatar(a, 32) : el('img', { class: 'bav', src: 'icon.png', alt: '' }),
       el('div', { class: 'bwrap' }, el('div', { class: 'bname' }, el('b', { text: a ? a.name : 'SIMI' }), a ? el('small', { text: ' · ' + a.title }) : null), body, m.status === 'running' ? null : foot));
   }
-  const fileIcon = (n) => (/\.(mp4|mov|webm)$/i.test(n) ? '🎬' : /\.(mp3|wav|m4a)$/i.test(n) ? '🎵' : /\.pdf$/i.test(n) ? '📕' : /\.docx?$/i.test(n) ? '📘' : /\.(xlsx?|csv)$/i.test(n) ? '📗' : /\.pptx?$/i.test(n) ? '📙' : /\.(html?|md|txt)$/i.test(n) ? '📄' : '📦');
+  // file tile shows the extension (PDF, DOCX…) instead of an emoji
+  const fileExt = (n) => ((/\.([a-z0-9]{1,5})$/i.exec(n) || [])[1] || 'FILE').toUpperCase();
 
   // ================= hỏi quyền (Codex xin phép) =================
   function askEl(b, m) {
@@ -956,7 +955,7 @@
   async function openTools(anchor) {
     const { el } = U;
     document.querySelectorAll('.tools-pop').forEach((n) => n.remove());
-    const pop = el('div', { class: 'tools-pop' }, el('div', { class: 'sph', text: '🧰 Công cụ cho đoạn chat' }), el('div', { class: 'tp-load' }, el('span', { class: 'spin' }), ' Đang kiểm tra Computer Use, trình duyệt, plugin…'));
+    const pop = el('div', { class: 'tools-pop' }, el('div', { class: 'sph', text: 'Công cụ cho đoạn chat' }), el('div', { class: 'tp-load' }, el('span', { class: 'spin' }), ' Đang kiểm tra Computer Use, trình duyệt, plugin…'));
     document.body.append(pop);
     const place = () => { const r = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px'; };
     place();
@@ -1050,7 +1049,7 @@
         return el('span', { class: 'tp-chip' + (c.enabled ? '' : ' off'), title: live && live.error ? live.error : (c.url || c.command || ''), text: `${c.icon} ${c.name}${!c.enabled ? ' · tắt' : live && live.tools ? ' · ' + live.tools + ' công cụ' : ''}` });
       })) : null,
       el('div', { class: 'tp-act' }, el('button', { class: 'btn mini' + (conns.length ? '' : ' primary'), onclick: () => { pop.remove(); openConnectors(conns.length ? null : 'github'); } }, conns.length ? '⚙️ Quản lý kết nối' : '🐙 Kết nối GitHub')));
-    pop.replaceChildren(...[el('div', { class: 'sph', text: '🧰 Công cụ cho đoạn chat' }), wbRow, pcRow, cnRow, info.builtin && wbRow ? null : brRow, cuRow, plRow,
+    pop.replaceChildren(...[el('div', { class: 'sph', text: 'Công cụ cho đoạn chat' }), wbRow, pcRow, cnRow, info.builtin && wbRow ? null : brRow, cuRow, plRow,
       info.error ? el('div', { class: 'tp-err', text: info.error }) : null,
       el('div', { class: 'tp-foot' },
         el('small', { class: 'dim', title: eng.cmd || '', text: eng.desktop ? '⚙️ Đang dùng Codex của ChatGPT Work' : '⚙️ Đang dùng Codex CLI' }),

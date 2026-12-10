@@ -55,6 +55,14 @@
     door: '<path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v15h9zM14 4l5 1.5v15H14M11 12.5h.01"/>',
     link: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
     game: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v5.3"/>',
+    building: '<path d="M5 20.5V6a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 15 6v14.5"/><path d="M15 10h3a1.5 1.5 0 0 1 1.5 1.5v9"/><path d="M3.5 20.5h17"/><path d="M8.5 8.5h3M8.5 12h3M8.5 15.5h3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    trash: '<path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12"/><path d="M10 11v6M14 11v6"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5S14.5 17.9 12 20.5C9.5 17.9 8.4 15.1 8.4 12S9.5 6.1 12 3.5z"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    file: '<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/>',
     compose: '<path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12.5 14.3 9 15l.7-3.5z"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
     pin: '<path d="M9 4h6l-1 5 3.5 3.5V14H6.5v-1.5L10 9z"/><path d="M12 14v6"/>',
@@ -227,7 +235,7 @@
   // ---------------- giao diện sáng / tối ----------------
   function applyTheme() {
     document.documentElement.dataset.theme = S.theme;
-    $('#btnTheme').textContent = S.theme === 'dark' ? '☀️' : '🌙';
+    $('#btnTheme').replaceChildren(icon(S.theme === 'dark' ? 'sun' : 'moon'));
     $('#btnTheme').title = S.theme === 'dark' ? 'Chuyển sang giao diện Pastel sáng' : 'Chuyển sang giao diện Tối';
   }
 

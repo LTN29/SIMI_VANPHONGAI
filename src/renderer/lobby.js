@@ -49,7 +49,7 @@
   // ================= dựng khung =================
   function build() {
     const { el, icon } = U;
-    $('.viewtabs').append(el('button', { 'data-v': 'lobby', onclick: () => window.VPChat.setView('lobby') }, '🌐 ', el('span', { text: 'Sảnh' }), el('em', { class: 'vt-count hidden', id: 'lobbyCount' })));
+    $('.viewtabs').append(el('button', { 'data-v': 'lobby', onclick: () => window.VPChat.setView('lobby') }, icon('globe'), el('span', { text: 'Sảnh' }), el('em', { class: 'vt-count hidden', id: 'lobbyCount' })));
     const view = el('main', { class: 'lobbyview hidden', id: 'lobbyView' },
       el('section', { class: 'lb-stage' },
         el('div', { class: 'lb-3d', id: 'lobby3d' }),

@@ -43,7 +43,7 @@
     const tabs = $('.viewtabs');
     let b = $('.viewtabs button[data-v="admin"]');
     if (on && !b) {
-      b = U.el('button', { 'data-v': 'admin', title: 'Quản trị Sảnh (chỉ admin thấy)', onclick: () => window.VPChat.setView('admin') }, '🛡️ ', U.el('span', { text: 'Quản trị' }));
+      b = U.el('button', { 'data-v': 'admin', title: 'Quản trị Sảnh (chỉ admin thấy)', onclick: () => window.VPChat.setView('admin') }, U.icon('shield'), U.el('span', { text: 'Quản trị' }));
       tabs.append(b);
       if (U.store.get('vp.mainView', 'office') === 'admin') window.VPChat.setView('admin');
     } else if (!on && b) { b.remove(); if (A.shown) window.VPChat.setView('lobby'); }
