@@ -18,7 +18,14 @@ function mcpServer(sec) {
   try { args = JSON.parse(String(sec.args || '[]')); } catch {
     args = [...String(sec.args || '').matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2]));
   }
-  return { command: sec.command, args: Array.isArray(args) ? args.map(String) : [] };
+  // env = { KEY = "value", ... } trong cùng bảng (vd: CAMOFOX_BASE_URL / CAMOFOX_ACCESS_KEY của [mcp_servers.camofox])
+  let env = null;
+  if (typeof sec.env === 'string') {
+    const pairs = [...String(sec.env).matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:[^"\\]|\\.)*)"/g)]
+      .map((m) => [m[1], m[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\')]);
+    if (pairs.length) env = Object.fromEntries(pairs);
+  }
+  return { command: sec.command, args: Array.isArray(args) ? args.map(String) : [], ...(env ? { env } : {}) };
 }
 
 function readCodexConfig() {
@@ -53,6 +60,8 @@ function readCodexConfig() {
     browserServer: mcpServer(sections['mcp_servers.simi_browser']),
     // Playwright MCP do bộ cài SIMI cài sẵn cho cả công ty (bảng [mcp_servers.playwright])
     playwrightServer: mcpServer(sections['mcp_servers.playwright']),
+    // Camofox MCP do bộ cài SIMI ghi sẵn cho cả công ty (bảng [mcp_servers.camofox], kèm env CAMOFOX_BASE_URL / CAMOFOX_ACCESS_KEY)
+    camofoxServer: mcpServer(sections['mcp_servers.camofox']),
   };
 }
 

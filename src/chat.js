@@ -33,6 +33,7 @@ const PLAYWRIGHT_GUIDE = [
   'Có MCP playwright do người dùng bật (Trình duyệt Playwright của Microsoft: cửa sổ Chrome riêng do bạn điều khiển qua công cụ, hồ sơ riêng nhớ đăng nhập) – được phép dùng, khác với việc cấm tự mở Chrome bằng lệnh. Chọn công cụ:',
   '- Đọc bài / tài liệu công khai: web_fetch (nhanh nhất). Trang người dùng cần xem hoặc đã đăng nhập trong khung cạnh chat (Canva, SharePoint, trang quản trị đang mở…): vp_browser.',
   '- Dùng playwright khi: việc nhiều bước hoặc lặp lại (đăng / sửa nhiều sản phẩm, điền nhiều dòng, lấy bảng qua nhiều trang), trang JS nặng cần chờ ổn định, tải tệp lên, chụp toàn trang / lưu PDF, kiểm tra web của mình (lỗi console, request mạng, giao diện điện thoại).',
+  '- Playwright bị chặn bởi Cloudflare / kiểm tra bot (trang không vào được, báo lỗi chặn – KHÔNG phải captcha cần giải tay): thử lại bằng camofox nếu đã bật (xem hướng dẫn Camofox) – camofox chỉ đổi fingerprint trình duyệt, không giải captcha; gặp captcha thì vẫn dừng và báo người dùng.',
   '- Nhanh nhất với việc lặp: viết MỘT đoạn mã Playwright cho browser_run_code (bản mới tên browser_run_code_unsafe) – page.goto, page.getByRole / locator, fill, click, waitFor… chạy cả vòng lặp, trả về JSON gọn – thay vì gọi click / type từng bước. Mã chỉ thao tác trên trang: không đọc / ghi file trên máy, không đọc cookie / mật khẩu / localStorage của tài khoản.',
   '- Thao tác lẻ: browser_navigate → browser_snapshot (lấy mã ref) → browser_fill_form gộp nhiều ô trong 1 lần, browser_click, browser_select_option, browser_file_upload; chờ bằng browser_wait_for {text} chứ không chờ cố định.',
   '- Trang cần đăng nhập trong cửa sổ Playwright: mở trang đăng nhập rồi nhờ người dùng tự đăng nhập trong cửa sổ đó (lần sau tự nhớ); không tự gõ mật khẩu, mã OTP.',
@@ -46,6 +47,22 @@ function playwrightOn(cfg, codexCfg) {
   let cc = codexCfg;
   if (cc === undefined) { try { cc = simi.readCodexConfig(); } catch { cc = null; } }
   return !!(cc && cc.playwrightServer);
+}
+// 🦊 Camofox (Kết nối → jo-inc/camofox-browser): chỉ thêm vào hướng dẫn khi người dùng đã bật kết nối này.
+// Ưu tiên playwright trước; chỉ dùng camofox khi playwright bị chặn bởi Cloudflare / kiểm tra bot.
+// Server Camofox chạy trên máy chủ Gateway (Docker, cổng 9377); adapter MCP chạy bằng npx trên máy người dùng.
+const CAMOFOX_GUIDE = [
+  'Có MCP camofox do người dùng bật (trình duyệt chống phát hiện Camoufox: qua được Cloudflare / chặn bot nhờ giả mạo fingerprint) – dùng khi Playwright bị chặn, không vào được trang. Chọn công cụ:',
+  '- Mở trang: camofox_create_tab {url} → camofox_snapshot (lấy mã ref) → camofox_click / camofox_type theo ref; đọc lại bằng camofox_snapshot sau mỗi bước.',
+  '- Xong việc gọi camofox_close_tab để đóng tab.',
+  '- Gặp captcha, trang xác minh, "unusual traffic", 403 / bị chặn: DỪNG và báo người dùng – không giải captcha, không đổi cách để né chặn, không quét hàng loạt sàn TMĐT / mạng xã hội (Shopee, TikTok Shop, Lazada, Facebook…) để thu thập dữ liệu.',
+].join('\n');
+// bật khi: người dùng thêm kết nối Camofox trong app, HOẶC bộ cài SIMI đã ghi [mcp_servers.camofox] vào config.toml (cả công ty)
+function camofoxOn(cfg, codexCfg) {
+  if (((cfg && cfg.connectors) || []).some((c) => c && c.preset === 'camofox' && c.enabled !== false)) return true;
+  let cc = codexCfg;
+  if (cc === undefined) { try { cc = simi.readCodexConfig(); } catch { cc = null; } }
+  return !!(cc && cc.camofoxServer);
 }
 
 const CHAT_GUIDE = [
@@ -1334,7 +1351,7 @@ class ChatEngine {
         const gen = await srv.start();
         const cu = await this.computerUse();
         try { fs.mkdirSync(SCRATCH, { recursive: true }); } catch { /* bỏ qua */ }
-        const guide = CHAT_GUIDE + (playwrightOn(this.getConfig()) ? '\n' + PLAYWRIGHT_GUIDE : '') + (/claude|opus|sonnet|haiku/i.test(set.model || '') ? '\n' + CLAUDE_DESIGN : '') + '\n' + docGuide(vietFonts()) + '\n' + computerGuide({ native: !!(cu && cu.native), enabled: this.getConfig().computerControl !== false });
+        const guide = CHAT_GUIDE + (playwrightOn(this.getConfig()) ? '\n' + PLAYWRIGHT_GUIDE : '') + (camofoxOn(this.getConfig()) ? '\n' + CAMOFOX_GUIDE : '') + (/claude|opus|sonnet|haiku/i.test(set.model || '') ? '\n' + CLAUDE_DESIGN : '') + '\n' + docGuide(vietFonts()) + '\n' + computerGuide({ native: !!(cu && cu.native), enabled: this.getConfig().computerControl !== false });
         // Codex báo hỏng file danh sách model (thiếu trường bản Codex trên máy đòi) → tự bổ sung rồi thử lại 1 lần
         const req = async (method, params) => {
           try { return await srv.request(method, params, 60000); } catch (e) {
@@ -1473,12 +1490,14 @@ class ChatEngine {
     const source = ext.source;
     const api = xt.API_TOOL_SOURCES.has(source);
     if (!api && source !== 'claude-cli' && source !== 'gemini-cli') return null;
-    let flat = {}; let sb = null; let pw = null;
+    let flat = {}; let sb = null; let pw = null; let cf = null;
     try { flat = this.extraConfig() || {}; } catch { flat = {}; }
-    try { const cc = simi.readCodexConfig(); sb = cc.browserServer; pw = cc.playwrightServer; } catch { sb = null; }
+    try { const cc = simi.readCodexConfig(); sb = cc.browserServer; pw = cc.playwrightServer; cf = cc.camofoxServer; } catch { sb = null; pw = null; cf = null; }
     const servers = xt.mcpServers(flat, sb, simi.BROWSER_MCP);
     // Playwright do bộ cài SIMI cài sẵn → model ngoài (Claude/Gemini…) dùng chung; kết nối Playwright tự thêm trong app được ưu tiên
     if (pw && pw.command && !servers.playwright) servers.playwright = { command: pw.command, args: pw.args || [] };
+    // Camofox do bộ cài SIMI ghi sẵn ([mcp_servers.camofox]) → model ngoài dùng chung, kèm env CAMOFOX_* trong config.toml
+    if (cf && cf.command && !servers.camofox) servers.camofox = { command: cf.command, args: cf.args || [], ...(cf.env ? { env: cf.env } : {}) };
     const sandbox = t.sandbox || 'workspace-write';
     const opt = { servers, sandbox, dataDir: path.dirname(this.store.dir), addDirs: [...simi.skillRoots(), SCRATCH] }; // dataDir: thư mục dữ liệu app, không lẫn với file đoạn chat
     const cli = source === 'claude-cli' ? xt.claudeArgs(opt) : source === 'gemini-cli' ? xt.geminiSetup(opt) : null;
@@ -1491,7 +1510,7 @@ class ChatEngine {
       `Bạn đang chạy trong ${runner}, được dùng chung công cụ với model SIMI: ${names.length ? names.map((n) => 'MCP ' + n).join(', ') : 'chưa có MCP nào'}${api ? '; đọc / ghi file chữ bằng read_file, list_dir' + (sandbox === 'read-only' ? '' : ', write_file') : ''}. Tên công cụ trong hướng dẫn dưới đây (vp_browser design_render, simi_browser image_generate…) chính là công cụ ${naming}.`,
       sandbox === 'read-only' ? 'Đoạn chat đang ở quyền "Chỉ đọc": không sửa file, không chạy lệnh; cần thì nói người dùng đổi quyền ở ô Quyền dưới khung chat.' : '',
       api ? 'Bạn không chạy được lệnh (shell) trên máy: việc cần lệnh thì dùng công cụ MCP tương ứng; không có công cụ phù hợp thì nói rõ và gợi ý người dùng chọn model SIMI.' : '',
-      CHAT_GUIDE, names.includes('playwright') ? PLAYWRIGHT_GUIDE : '', /claude|opus|sonnet|haiku/i.test(ext.model || source) ? CLAUDE_DESIGN : '', docGuide(vietFonts()),
+      CHAT_GUIDE, names.includes('playwright') ? PLAYWRIGHT_GUIDE : '', names.includes('camofox') ? CAMOFOX_GUIDE : '', /claude|opus|sonnet|haiku/i.test(ext.model || source) ? CLAUDE_DESIGN : '', docGuide(vietFonts()),
       names.includes('vp_computer') ? computerGuide({ native: false, enabled: this.getConfig().computerControl !== false }) : '',
       skills.length ? `Skill SIMI có trên máy (khi việc khớp mô tả, hoặc người dùng ghi $tên-skill: đọc file SKILL.md của skill đó${api ? ' bằng read_file' : ''} rồi làm theo; việc đã có công cụ MCP tương ứng thì gọi thẳng công cụ, bỏ qua khối lệnh trong skill):\n`
         + skills.map((x) => `- ${x.name}: ${x.description || ''} — ${x.file}`).join('\n') : '',
@@ -1732,4 +1751,4 @@ class ChatEngine {
   }
 }
 
-module.exports = { cmdProgram, askKey, docGuide, isScratch, collectFiles, stepFromItem, parseModel, fastRequest, fastEligible, shrinkImage, firstByteWait, SCRATCH, CHAT_GUIDE, FOCUS_RULE, PLAYWRIGHT_GUIDE, playwrightOn, ChatEngine };
+module.exports = { cmdProgram, askKey, docGuide, isScratch, collectFiles, stepFromItem, parseModel, fastRequest, fastEligible, shrinkImage, firstByteWait, SCRATCH, CHAT_GUIDE, FOCUS_RULE, PLAYWRIGHT_GUIDE, playwrightOn, CAMOFOX_GUIDE, camofoxOn, ChatEngine };

@@ -19,6 +19,14 @@ const PRESETS = {
     help: 'https://github.com/microsoft/playwright-mcp',
     extraHint: 'Tuỳ chọn, ví dụ: --headless (chạy ẩn) · --isolated (không lưu đăng nhập) · --browser msedge · --caps pdf,vision',
   },
+  // https://github.com/jo-inc/camofox-browser – chạy trên máy bằng npx, không cần token; cần server Camofox (mặc định localhost:9377)
+  // Dùng khi Playwright bị chặn bởi Cloudflare / kiểm tra bot. Server xa thì đặt biến môi trường CAMOFOX_BASE_URL + CAMOFOX_ACCESS_KEY.
+  camofox: {
+    name: 'Camofox', icon: '🦊', kind: 'stdio', command: 'npx', args: ['-y', '@askjo/camofox-browser-mcp'], noToken: true,
+    desc: 'Trình duyệt chống phát hiện cho AI: qua được Cloudflare / chặn bot nhờ giả mạo fingerprint. Dùng khi Playwright bị chặn. Cần server Camofox đang chạy – server xa thì đặt biến môi trường CAMOFOX_BASE_URL (ví dụ: http://<IP-may-chu>:9377) và CAMOFOX_ACCESS_KEY trên máy trước khi mở app.',
+    help: 'https://github.com/jo-inc/camofox-browser',
+    extraHint: 'Server Camofox ở xa thì đặt biến môi trường CAMOFOX_BASE_URL và CAMOFOX_ACCESS_KEY trên máy trước khi mở app.',
+  },
 };
 
 // chỉ nhận cờ dạng --ten hoặc --ten=giatri / giá trị đơn giản – không nhận ký tự lệnh shell
@@ -99,7 +107,7 @@ function codexConfig(list = [], getSecret = () => '') {
       out[`${p}.args`] = run.args;
       if (token && c.tokenEnv) out[`${p}.env`] = { [c.tokenEnv]: token };
     }
-    out[`${p}.startup_timeout_sec`] = c.preset === 'playwright' ? 120 : 30; // lần đầu npx còn phải tải gói về
+    out[`${p}.startup_timeout_sec`] = (c.preset === 'playwright' || c.preset === 'camofox') ? 120 : 30; // lần đầu npx còn phải tải gói về
     out[`${p}.tool_timeout_sec`] = 120;
     if (c.autoApprove) out[`${p}.default_tools_approval_mode`] = 'approve';
   }
@@ -113,7 +121,7 @@ async function test(c, token = '') {
     : { ...runSpec(c), env: token && c.tokenEnv ? { [c.tokenEnv]: token } : {} };
   const client = McpClient.create(c.id, s);
   try {
-    const tools = await client.init(c.preset === 'playwright' ? 150000 : 20000);
+    const tools = await client.init((c.preset === 'playwright' || c.preset === 'camofox') ? 150000 : 20000);
     return { ok: true, tools: tools.length, names: tools.slice(0, 12).map((t) => t.name) };
   } catch (e) {
     const msg = String(e.message || e);

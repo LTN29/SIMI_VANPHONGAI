@@ -1260,12 +1260,14 @@
           } }, '🗑')));
       const hasGh = list.some((c) => c.preset === 'github');
       const hasPw = list.some((c) => c.preset === 'playwright');
+      const hasCf = list.some((c) => c.preset === 'camofox');
       put(
         el('div', { class: 'skm-h' }, el('b', { text: `Kết nối (${list.length})` }), el('small', { text: 'Máy chủ MCP cho AI dùng trong mọi đoạn chat – với model SIMI, ChatGPT, Claude, Gemini… Token mã hoá trên máy này, không gửi lên Gateway.' })),
         list.length ? el('div', { class: 'sch-list' }, list.map(row)) : null,
         el('div', { class: 'skm-cta' },
           !hasGh ? el('button', { class: 'btn primary', onclick: () => { V.form = newForm('github'); render(); } }, '🐙 Kết nối GitHub') : null,
           !hasPw && presets.playwright ? el('button', { class: 'btn', title: 'Microsoft Playwright MCP – trình duyệt tự động chạy trên máy', onclick: () => { V.form = newForm('playwright'); render(); } }, '🎭 Thêm Playwright') : null,
+          !hasCf && presets.camofox ? el('button', { class: 'btn', title: 'Camofox MCP – trình duyệt chống phát hiện, dùng khi Playwright bị chặn', onclick: () => { V.form = newForm('camofox'); render(); } }, '🦊 Thêm Camofox') : null,
           el('button', { class: 'btn', onclick: () => { V.form = newForm(''); render(); } }, '＋ MCP tuỳ chỉnh')));
     }
     if (start) V.form = newForm(start === 'github' ? 'github' : '');
