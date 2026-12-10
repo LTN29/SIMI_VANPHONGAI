@@ -1,0 +1,3 @@
+name: khai-thac-du-lieu-web
+version: 1.0.0
+description: Khai thác dữ liệu từ bất kỳ trang web nào — thang né chặn nhiều tầng (HTTP + proxy dân cư, stealth browser, solver captcha tự động, xoay tài khoản/phiên, scraping API), leo thang tự động khi bị chặn, tính chi phí và theo dõi sức khỏe theo từng trang. Dùng khi cần lấy dữ liệu từ trang không có API chính thức, hoặc khi muốn hiểu toàn bộ cách một hệ thống bypass vận hành để tối ưu phòng thủ cho web của mình.
