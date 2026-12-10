@@ -1198,7 +1198,7 @@
     const presets = await window.vp.conn.presets().catch(() => ({}));
     const V = { form: null };
     const put = (...k) => body.replaceChildren(...k.filter(Boolean));
-    const newForm = (preset) => ({ preset: preset || '', name: preset ? presets[preset].name : '', kind: preset ? presets[preset].kind : 'http', url: '', command: '', args: '', tokenEnv: '', enabled: true, autoApprove: false });
+    const newForm = (preset) => ({ preset: preset || '', name: preset ? presets[preset].name : '', kind: preset ? presets[preset].kind : 'http', url: '', command: '', args: '', extra: '', tokenEnv: '', enabled: true, autoApprove: false });
 
     function form() {
       const f = V.form; const p = presets[f.preset] || null;
@@ -1215,11 +1215,17 @@
       const save = el('button', { class: 'btn primary', onclick: async () => {
         save.disabled = true;
         try {
-          if (p && !f.id && !token.value.trim()) throw new Error('Chưa dán token');
+          if (p && !p.noToken && !f.id && !token.value.trim()) throw new Error('Chưa dán token');
           await window.vp.conn.save(collect(), token.value); U.toast(`🔌 Đã lưu kết nối ${f.name || p.name} – dùng được ở đoạn chat mới`); V.form = null; render();
         } catch (er) { out.replaceChildren(el('div', { class: 'tp-err', text: U.cleanErr(er) })); } finally { save.disabled = false; }
       } }, '💾 Lưu kết nối');
-      const fields = p ? [
+      const fields = p && p.noToken ? [
+        // MCP chạy trên máy, không cần token (Playwright): chỉ cho thêm cờ
+        el('div', { class: 'cn-preset' }, el('span', { class: 'tp-ic', text: p.icon }), el('div', {}, el('b', { text: p.name }), el('small', { text: p.desc }))),
+        el('div', { class: 'field' }, el('label', { text: 'Tham số thêm' }), el('input', { value: f.extra || '', placeholder: '--headless', oninput: (e) => { f.extra = e.target.value; } }),
+          el('small', {}, p.extraHint + ' ', el('button', { class: 'linkbtn small', onclick: () => window.vp.openUrl(p.help) }, 'Tài liệu ↗'))),
+        el('small', { class: 'dim', text: 'Lần đầu bấm «Thử kết nối» có thể mất 1–2 phút để tải gói về máy.' }),
+      ] : p ? [
         el('div', { class: 'cn-preset' }, el('span', { class: 'tp-ic', text: p.icon }), el('div', {}, el('b', { text: p.name }), el('small', { text: p.desc }))),
         el('div', { class: 'field' }, el('label', { text: p.tokenLabel }), token, el('small', {}, p.tokenHint + ' ', el('button', { class: 'linkbtn small', onclick: () => window.vp.openUrl(p.tokenHelp) }, 'Tạo token trên GitHub ↗'))),
       ] : [
@@ -1244,7 +1250,7 @@
       const row = (c) => el('div', { class: 'sch-card' + (c.enabled ? '' : ' off') },
         el('div', { class: 'sch-top' }, el('b', {}, `${c.icon} ${c.name} `, el('code', { class: 'dim', text: c.id })),
           el('label', { class: 'sch-sw' }, el('input', { type: 'checkbox', checked: c.enabled, onchange: async (e) => { await window.vp.conn.save({ ...c, enabled: e.target.checked }, ''); render(); } }), el('i'))),
-        el('div', { class: 'sch-when' }, el('span', { class: 'dim', text: c.kind === 'http' ? c.url : `${c.command} ${(c.args || []).join(' ')}` }), el('span', { text: c.hasToken ? ' · 🔑 đã lưu token' : ' · chưa có token' })),
+        el('div', { class: 'sch-when' }, el('span', { class: 'dim', text: c.kind === 'http' ? c.url : `${c.command} ${(c.args || []).join(' ')}` }), (presets[c.preset] || {}).noToken ? null : el('span', { text: c.hasToken ? ' · 🔑 đã lưu token' : ' · chưa có token' })),
         el('div', { class: 'sch-foot' }, el('span', { class: 'grow' }),
           el('button', { class: 'btn mini', onclick: () => { V.form = { ...c }; render(); } }, '✏️ Sửa'),
           el('button', { class: 'btn mini danger', onclick: async (ev) => {
@@ -1253,11 +1259,13 @@
             await window.vp.conn.remove(c.id); U.toast('Đã gỡ kết nối và xoá token'); render();
           } }, '🗑')));
       const hasGh = list.some((c) => c.preset === 'github');
+      const hasPw = list.some((c) => c.preset === 'playwright');
       put(
         el('div', { class: 'skm-h' }, el('b', { text: `Kết nối (${list.length})` }), el('small', { text: 'Máy chủ MCP cho AI dùng trong mọi đoạn chat – với model SIMI, ChatGPT, Claude, Gemini… Token mã hoá trên máy này, không gửi lên Gateway.' })),
         list.length ? el('div', { class: 'sch-list' }, list.map(row)) : null,
         el('div', { class: 'skm-cta' },
           !hasGh ? el('button', { class: 'btn primary', onclick: () => { V.form = newForm('github'); render(); } }, '🐙 Kết nối GitHub') : null,
+          !hasPw && presets.playwright ? el('button', { class: 'btn', title: 'Microsoft Playwright MCP – trình duyệt tự động chạy trên máy', onclick: () => { V.form = newForm('playwright'); render(); } }, '🎭 Thêm Playwright') : null,
           el('button', { class: 'btn', onclick: () => { V.form = newForm(''); render(); } }, '＋ MCP tuỳ chỉnh')));
     }
     if (start) V.form = newForm(start === 'github' ? 'github' : '');

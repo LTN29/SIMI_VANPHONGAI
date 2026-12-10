@@ -51,6 +51,8 @@ function readCodexConfig() {
     catalogConfigured: !!root.model_catalog_json,
     browserMcp: !!sections['mcp_servers.simi_browser'],
     browserServer: mcpServer(sections['mcp_servers.simi_browser']),
+    // Playwright MCP do bộ cài SIMI cài sẵn cho cả công ty (bảng [mcp_servers.playwright])
+    playwrightServer: mcpServer(sections['mcp_servers.playwright']),
   };
 }
 

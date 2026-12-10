@@ -36,3 +36,19 @@ test('Codex chỉ tự tóm phiên khi vượt 150k token (60k làm việc nhi�
   assert.equal(simi.chatSettings({ compactTokens: 80000 }).config.model_auto_compact_token_limit, 80000);
   assert.equal(simi.chatSettings({ compactTokens: 0 }).config.model_auto_compact_token_limit, undefined);
 });
+
+test('🎭 Playwright: chỉ thêm hướng dẫn khi kết nối Playwright đang bật; dặn chạy vòng lặp 1 lần, dừng ở captcha', () => {
+  const { PLAYWRIGHT_GUIDE, playwrightOn } = require('../src/chat');
+  assert.equal(playwrightOn({ connectors: [{ preset: 'playwright', enabled: true }] }), true);
+  assert.equal(playwrightOn({ connectors: [{ preset: 'playwright', enabled: false }] }, null), false);
+  assert.equal(playwrightOn({ connectors: [{ preset: 'github', enabled: true }] }, null), false);
+  assert.equal(playwrightOn({}, null), false);
+  // bộ cài SIMI đã ghi [mcp_servers.playwright] vào config.toml → bật cho cả công ty, không cần thêm kết nối trong app
+  assert.equal(playwrightOn({}, { playwrightServer: { command: 'node', args: ['cli.js'] } }), true);
+  assert.match(PLAYWRIGHT_GUIDE, /browser_run_code/);
+  assert.match(PLAYWRIGHT_GUIDE, /web_fetch/);
+  assert.match(PLAYWRIGHT_GUIDE, /vp_browser/);
+  assert.match(PLAYWRIGHT_GUIDE, /captcha.*DỪNG|DỪNG.*captcha/i);
+  assert.match(PLAYWRIGHT_GUIDE, /không giải captcha/);
+  assert.match(PLAYWRIGHT_GUIDE, /hỏi người dùng trước/);
+});

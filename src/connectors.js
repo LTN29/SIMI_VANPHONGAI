@@ -1,4 +1,4 @@
-// 🔌 Kết nối (MCP) do người dùng thêm: GitHub và MCP tuỳ chỉnh (URL hoặc lệnh).
+// 🔌 Kết nối (MCP) do người dùng thêm: GitHub, Playwright (trình duyệt tự động của Microsoft) và MCP tuỳ chỉnh (URL hoặc lệnh).
 // Lưu trong config.json (cfg.connectors) – KHÔNG chứa token; token mã hoá trong secrets.bin (khoá "conn.<id>").
 // Mỗi phiên chat, kết nối đang bật được nạp thành "mcp_servers.<id>.*" cho Codex; model của tài khoản riêng
 // (Claude Code, Gemini CLI, API…) đọc lại cùng cấu hình qua ext-tools.mcpServers.
@@ -12,7 +12,30 @@ const PRESETS = {
     tokenHelp: 'https://github.com/settings/personal-access-tokens/new',
     tokenHint: 'Nên dùng "Fine-grained token": chọn đúng repo cần dùng, quyền Contents / Issues / Pull requests theo nhu cầu. Token chỉ lưu trên máy này (mã hoá).',
   },
+  // https://github.com/microsoft/playwright-mcp – chạy trên máy bằng npx, không cần token
+  playwright: {
+    name: 'Playwright', icon: '🎭', kind: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], noToken: true,
+    desc: 'Trình duyệt tự động của Microsoft: AI mở một cửa sổ Chrome riêng để vào trang, bấm, điền form, tải tệp lên, chụp màn hình, lưu PDF. Hồ sơ trình duyệt riêng (giữ đăng nhập). Cần Node.js 18+ và Google Chrome.',
+    help: 'https://github.com/microsoft/playwright-mcp',
+    extraHint: 'Tuỳ chọn, ví dụ: --headless (chạy ẩn) · --isolated (không lưu đăng nhập) · --browser msedge · --caps pdf,vision',
+  },
 };
+
+// chỉ nhận cờ dạng --ten hoặc --ten=giatri / giá trị đơn giản – không nhận ký tự lệnh shell
+const ARG_RE = /^[\w@.:,=\/\\-]+$/;
+function extraArgs(s) {
+  const a = String(s || '').trim().split(/\s+/).filter(Boolean);
+  if (a.some((x) => !ARG_RE.test(x))) throw new Error('Tham số thêm chỉ gồm chữ, số và - _ . : , = /');
+  return a.slice(0, 12);
+}
+
+// Windows: npx / npm … là tệp .cmd – Codex và Node không chạy thẳng được bằng tên trần → chạy qua "cmd /c".
+const WIN_SHIMS = new Set(['npx', 'npm', 'pnpm', 'yarn', 'bunx']);
+function runSpec(c, platform = process.platform) {
+  const command = c.command; const args = c.args || [];
+  if (platform === 'win32' && WIN_SHIMS.has(String(command).toLowerCase())) return { command: 'cmd', args: ['/c', command, ...args] };
+  return { command, args };
+}
 
 const ID_RE = /^[a-z][a-z0-9_]{1,30}$/;
 // tên MCP của app – kết nối của người dùng không được trùng
@@ -42,6 +65,12 @@ function normalize(c, existing = []) {
     const url = String(base.url || c.url || '').trim();
     if (!/^https:\/\/[^\s]+$/i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) throw new Error('Địa chỉ MCP phải là https://… (hoặc http://localhost… cho máy chủ chạy trên máy)');
     out.url = url;
+  } else if (base.command) {
+    // MCP có sẵn (Playwright): lệnh cố định, người dùng chỉ thêm cờ
+    out.extra = extraArgs(c.extra).join(' ');
+    out.command = base.command;
+    out.args = [...base.args, ...(out.extra ? out.extra.split(' ') : [])];
+    out.tokenEnv = '';
   } else {
     const command = String(c.command || '').trim();
     if (!command) throw new Error('Chưa nhập lệnh chạy MCP (ví dụ: npx)');
@@ -65,11 +94,12 @@ function codexConfig(list = [], getSecret = () => '') {
       out[`${p}.url`] = c.url;
       if (token) out[`${p}.http_headers`] = { Authorization: `Bearer ${token}` };
     } else {
-      out[`${p}.command`] = c.command;
-      out[`${p}.args`] = c.args || [];
+      const run = runSpec(c);
+      out[`${p}.command`] = run.command;
+      out[`${p}.args`] = run.args;
       if (token && c.tokenEnv) out[`${p}.env`] = { [c.tokenEnv]: token };
     }
-    out[`${p}.startup_timeout_sec`] = 30;
+    out[`${p}.startup_timeout_sec`] = c.preset === 'playwright' ? 120 : 30; // lần đầu npx còn phải tải gói về
     out[`${p}.tool_timeout_sec`] = 120;
     if (c.autoApprove) out[`${p}.default_tools_approval_mode`] = 'approve';
   }
@@ -80,10 +110,10 @@ function codexConfig(list = [], getSecret = () => '') {
 async function test(c, token = '') {
   const s = c.kind === 'http'
     ? { url: c.url, headers: token ? { Authorization: `Bearer ${token}` } : {} }
-    : { command: c.command, args: c.args || [], env: token && c.tokenEnv ? { [c.tokenEnv]: token } : {} };
+    : { ...runSpec(c), env: token && c.tokenEnv ? { [c.tokenEnv]: token } : {} };
   const client = McpClient.create(c.id, s);
   try {
-    const tools = await client.init();
+    const tools = await client.init(c.preset === 'playwright' ? 150000 : 20000);
     return { ok: true, tools: tools.length, names: tools.slice(0, 12).map((t) => t.name) };
   } catch (e) {
     const msg = String(e.message || e);
@@ -91,4 +121,4 @@ async function test(c, token = '') {
   } finally { client.close(); }
 }
 
-module.exports = { PRESETS, normalize, codexConfig, test, secretKey, RESERVED };
+module.exports = { PRESETS, normalize, codexConfig, test, secretKey, RESERVED, runSpec };

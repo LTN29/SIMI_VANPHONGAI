@@ -5,18 +5,34 @@ const simi = require('./simi');
 const { IS_WIN, HOME, runProcess, openTerminal: openWindow, refreshPath, fetchJson, firstLine, GEMINI_PERSONAL_MSG } = require('./sys');
 
 // ---------- lệnh đăng nhập / cài đặt (danh sách cố định, không nhận lệnh tùy ý) ----------
+// lệnh PowerShell: chạy bộ cài .ps1, thêm thư mục chứa lệnh vào PATH của cửa sổ này + PATH người dùng (nếu bộ cài chưa thêm),
+// rồi in phiên bản → gõ lệnh được ngay, không báo "not recognized"
+function winInstall(url, dir, exe) {
+  return `irm ${url} | iex; $b = "${dir}"; `
+    + 'if (($env:Path -split \';\') -notcontains $b) { $env:Path += ";$b" }; '
+    + '$u = [Environment]::GetEnvironmentVariable(\'Path\', \'User\'); if (($u -split \';\') -notcontains $b) { [Environment]::SetEnvironmentVariable(\'Path\', ("$u".TrimEnd(\';\') + \';\' + $b), \'User\') }; '
+    + `${exe} --version`;
+}
 const COMMANDS = {
   'claude-login': { all: 'claude auth login' },
   'codex-login': { all: 'codex login' },
   'antigravity-login': { all: 'agy' },
   'gemini-login': { all: 'gemini' },
+  // Windows: dùng bộ cài PowerShell chính thức – chạy được ở cả PowerShell 5.1 (cửa sổ mặc định của Windows, không hiểu "&&")
+  // lẫn PowerShell 7. Trước đây là lệnh CMD có "&&": người dùng chép sang PowerShell thì báo lỗi "The token '&&' is not valid".
   'claude-install': {
-    win: 'curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd',
+    // cài xong: thêm %USERPROFILE%\.local\bin (nơi có claude.exe) vào PATH của người dùng nếu bộ cài chưa thêm,
+    // và vào chính cửa sổ đang mở → gõ "claude" được ngay, không báo "not recognized"
+    win: winInstall('https://claude.ai/install.ps1', '$env:USERPROFILE\\.local\\bin', 'claude'),
+    winShell: 'powershell',
     mac: 'curl -fsSL https://claude.ai/install.sh | bash',
   },
   'codex-install': { all: 'npm install -g @openai/codex' },
+  // Windows: KHÔNG dùng install.cmd – nó tự chặn khi dòng lệnh của cmd.exe có & | ; < > ^ («Fatal: Illegal shell characters
+  // detected»), mà app mở bằng "cmd /k … && install.cmd && …" → luôn hỏng. Dùng bộ cài PowerShell (cài vào %LOCALAPPDATA%\agy\bin)
+  // rồi thêm thư mục đó vào PATH như Claude.
   'antigravity-install': {
-    win: 'curl -fsSL https://antigravity.google/cli/install.cmd -o install.cmd && install.cmd && del install.cmd',
+    win: winInstall('https://antigravity.google/cli/install.ps1', '$env:LOCALAPPDATA\\agy\\bin', 'agy'), winShell: 'powershell',
     mac: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
   },
   'gemini-install': { all: 'npm install -g @google/gemini-cli' },
@@ -27,12 +43,19 @@ function commandText(key) {
   const c = COMMANDS[key]; if (!c) return null;
   return c.all || (IS_WIN ? c.win : c.mac);
 }
+// cửa sổ chạy lệnh: 'powershell' | 'cmd' (Windows) | 'terminal' (Mac / Linux)
+function commandShell(key) {
+  const c = COMMANDS[key]; if (!c) return null;
+  if (!IS_WIN) return 'terminal';
+  return !c.all && c.winShell === 'powershell' ? 'powershell' : 'cmd';
+}
 
 // chỉ chạy lệnh trong danh sách cố định ở trên
 function openTerminal(key) {
   const cmd = commandText(key);
   if (!cmd) throw new Error('Lệnh không hợp lệ');
-  return openWindow(cmd);
+  openWindow(cmd, { powershell: commandShell(key) === 'powershell' });
+  return { cmd, shell: commandShell(key) };
 }
 
 // ---------- kiểm tra từng tài khoản ----------
@@ -260,4 +283,4 @@ async function listModels(source, cfg, getSecret) {
   return { models: [], live: false };
 }
 
-module.exports = { checkAll, listModels, catalogModels, applyModelPrefs, openTerminal };
+module.exports = { checkAll, listModels, catalogModels, applyModelPrefs, openTerminal, commandText, commandShell };

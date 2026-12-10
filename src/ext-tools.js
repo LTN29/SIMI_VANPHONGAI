@@ -121,8 +121,8 @@ class McpClient {
     });
   }
 
-  async init() {
-    await this.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'vanphong-ai', version: '1' } }, 20000);
+  async init(timeoutMs = 20000) { // MCP chạy bằng npx: lần đầu còn tải gói → cho chờ lâu hơn
+    await this.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'vanphong-ai', version: '1' } }, timeoutMs);
     this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     return ((await this.request('tools/list', {}, 20000)) || {}).tools || [];
   }

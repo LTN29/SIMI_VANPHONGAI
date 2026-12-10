@@ -895,8 +895,14 @@
     const msg = el('div', { class: 'acc-msg' });
     const run = async (key, label) => {
       try {
-        const cmd = await window.vp.openTerminal(key);
-        msg.replaceChildren(icon('term'), el('span', {}, `Đã mở cửa sổ ${S.platform === 'darwin' ? 'Terminal' : 'CMD'} và chạy: `, el('code', { text: cmd }), `. ${label}`));
+        const r = await window.vp.openTerminal(key);
+        const cmd = typeof r === 'string' ? r : r.cmd;
+        const shell = typeof r === 'string' ? (S.platform === 'darwin' ? 'terminal' : 'cmd') : r.shell;
+        const win = { terminal: 'Terminal', cmd: 'Command Prompt (CMD)', powershell: 'PowerShell' }[shell] || 'Terminal';
+        // lệnh CMD có "&&" chép sang PowerShell sẽ lỗi → ghi rõ cửa sổ nào + nút chép
+        const copy = el('button', { class: 'linkbtn small', text: 'Chép lệnh', onclick: () => { navigator.clipboard.writeText(cmd).then(() => toast('Đã chép – dán vào ' + win)).catch(() => {}); } });
+        msg.replaceChildren(icon('term'), el('span', {}, `Đã mở cửa sổ ${win} và chạy: `, el('code', { text: cmd }), ' ', copy,
+          shell === 'cmd' && /&&/.test(cmd) ? el('small', { class: 'dim', text: ' (lệnh này dành cho CMD – không dán vào PowerShell)' }) : '', `. ${label}`));
         msg.className = 'acc-msg show';
         startPolling();
       } catch (e) { toast(cleanErr(e), true); }

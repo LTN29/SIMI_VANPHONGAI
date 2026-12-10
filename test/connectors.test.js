@@ -19,6 +19,25 @@ test('GitHub: cấu hình Codex có url + header Bearer; tắt thì không nạp
   assert.equal(conn.normalize({ name: 'Vp browser', kind: 'stdio', command: 'npx', id: 'vp_browser' }).id, 'u_vp_browser');
 });
 
+test('Playwright (microsoft/playwright-mcp): lệnh cố định npx, không cần token, chỉ thêm cờ an toàn', () => {
+  const pw = conn.normalize({ preset: 'playwright', extra: '--headless --browser msedge' });
+  assert.equal(pw.id, 'playwright'); assert.equal(pw.kind, 'stdio'); assert.equal(pw.command, 'npx');
+  assert.deepEqual(pw.args, ['-y', '@playwright/mcp@latest', '--headless', '--browser', 'msedge']);
+  // người dùng không đổi được lệnh / gói của bản có sẵn
+  assert.deepEqual(conn.normalize({ preset: 'playwright', command: 'evil', args: 'x' }).args, ['-y', '@playwright/mcp@latest']);
+  assert.throws(() => conn.normalize({ preset: 'playwright', extra: '--headless && del *' }), /Tham số thêm/);
+  const cfg = conn.codexConfig([pw], () => '');
+  assert.equal(cfg['mcp_servers.playwright.startup_timeout_sec'], 120);
+  assert.equal(cfg['mcp_servers.playwright.env'], undefined);
+  assert.ok(conn.PRESETS.playwright.noToken);
+});
+
+test('Windows: npx / npm chạy qua cmd /c (Codex và Node không chạy thẳng tệp .cmd)', () => {
+  assert.deepEqual(conn.runSpec({ command: 'npx', args: ['-y', '@playwright/mcp@latest'] }, 'win32'), { command: 'cmd', args: ['/c', 'npx', '-y', '@playwright/mcp@latest'] });
+  assert.deepEqual(conn.runSpec({ command: 'npx', args: ['a'] }, 'darwin'), { command: 'npx', args: ['a'] });
+  assert.deepEqual(conn.runSpec({ command: 'C:\\tools\\srv.exe', args: [] }, 'win32'), { command: 'C:\\tools\\srv.exe', args: [] });
+});
+
 test('Claude Code / Gemini CLI: token không ghi ra file cấu hình, đi qua biến môi trường', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vpai-conn-'));
   const servers = xt.mcpServers({ 'mcp_servers.github.url': 'https://api.githubcopilot.com/mcp/', 'mcp_servers.github.http_headers': { Authorization: 'Bearer ghp_secret' } });
