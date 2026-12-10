@@ -7,9 +7,11 @@ description: Nghiên cứu thị trường trên Shopee và TikTok Shop – lấ
 
 Cách làm đã chạy thật ngày 03/12/2026: **Bravio 30/31 SP, không bị chặn** (nghỉ 4–7 giây/SP); **UNIQ Official 12/15 SP** rồi bị chặn (nghỉ 2–4 giây/SP – quá nhanh).
 
+> Phiên bản 1.2 (10/12/2026): thêm mục 6 thang trình duyệt (web_fetch → Playwright → Camofox) để đọc trang công khai; ScrapingBee (mục 5) lùi thành dự phòng sau thang trình duyệt. Các mục 0–4 và script giữ nguyên.
+
 ## 0. Nguyên tắc an toàn (đọc trước)
 
-- **Chỉ dùng Trình duyệt SIMI** (tab shopee.vn đã đăng nhập). Không gọi API từ PowerShell/curl/web_fetch: Shopee trả 403 hoặc lỗi `90309999`.
+- **Chỉ dùng Trình duyệt SIMI** (tab shopee.vn đã đăng nhập) cho API nội bộ. Không gọi API nội bộ từ PowerShell/curl/web_fetch: API cần phiên đăng nhập, Shopee trả 403 hoặc lỗi `90309999`. web_fetch chỉ dùng để đọc trang công khai (mục 6).
 - **Tốc độ: nghỉ 4–7 giây giữa 2 sản phẩm.** Không chạy song song nhiều tab. Nghỉ 1–2 phút giữa 2 shop.
 - **Gặp lỗi `90309999` hoặc trang `/verify/captcha` / `/verify/traffic`:** DỪNG NGAY. Nhờ sếp tự kéo captcha trong khung trình duyệt; không tự giải, không thử lại liên tục. Sau khi sếp báo xong thì chạy tiếp (script tự bỏ qua SP đã lấy).
 - Không bấm sắp xếp "Bán chạy"/"Top Sales" hàng loạt (dễ kích hoạt captcha `crawler_item`).
@@ -99,3 +101,32 @@ Kết quả chạy thử 03/12/2026:
 | Bravio | 1765704481 | 30/31 | 5.158 | ~2,08 tỷ |
 
 Shopid khác đã biết: UNIQ by SimiGO 280494219, CRENOT Official 373509318, Dodoto 879757530, Masuto 209360619, PerySmith 1059744737, Kärcher 45544299, Ecovacs 752342657, Ulike 1102922100, Lixibox/Halio 88052476, Kitimop 76219330, Parroti 205948917, Rowanto 920326408.
+
+## 5. Hướng C – ScrapingBee (dự phòng, trả phí, chỉ trang công khai)
+
+Kết quả kiểm chứng 10/12/2026, từ bài ScrapingBee anh gửi và bảng giá công khai của hãng:
+
+- ScrapingBee là API scraping trả phí: tự render JS, xoay IP dân cư, có tham số giải reCAPTCHA v2 (`solve_recaptcha`), phát hiện v3 (`detect_recaptcha`), chạy kịch bản JS (`js_scenario`), và có thể truyền cookie phiên.
+- Giá (kiểm chứng tháng 11/2026, kiểm tra lại trên trang giá của hãng trước khi mua): dùng thử 1.000 credits miễn phí, không cần thẻ; gói Hobby 19 USD/tháng = 75.000 credits; Freelance 49 USD/tháng = 250.000 credits. Tính theo credits: trang thường 1 credit, render JS 5 credits (mặc định bật), premium proxy + JS 25 credits, stealth + JS 75 credits. Credits hết hạn theo tháng, không cộng dồn.
+- **Giới hạn quan trọng:**
+  - Captcha của Shopee là dạng kéo mảnh ghép (slider), KHÔNG phải reCAPTCHA/hCaptcha — nên tính năng giải reCAPTCHA của ScrapingBee không giải trực tiếp captcha Shopee. Gặp `/verify/captcha` vẫn dừng và nhờ sếp tự kéo như mục 0.
+  - Số bán chính xác lấy từ API nội bộ `/api/v4/item/get`, vốn cần phiên đăng nhập của sếp. ScrapingBee có hỗ trợ truyền cookie phiên, nhưng **không truyền cookie đăng nhập Shopee của sếp cho bên thứ ba** khi chưa được sếp đồng ý rõ — cookie đó đăng nhập được tài khoản của sếp.
+  - Vì vậy ScrapingBee KHÔNG thay được tuyến trong tab đã đăng nhập (mục 1). Nó chỉ là dự phòng cho **trang công khai không cần đăng nhập** (ví dụ đọc trang shop công khai, trang FastMoss khi bị chặn IP) — và chỉ dùng sau khi thang trình duyệt ở mục 6 đều không đọc được.
+- **Khi nào dùng:** chỉ khi thang trình duyệt ở mục 6 đều không đọc được trang công khai mà cần gấp; bắt đầu bằng 1.000 credits miễn phí, không mua gói trước khi thử. Ghi rõ nguồn là ScrapingBee + ngày lấy trong báo cáo.
+- **Camofox (đang triển khai trong SIMI AI, Gateway v3, VanPhongAI 0.9.69):** trình duyệt stealth chạy trên server, giả mạo fingerprint ở tầng trình duyệt nên ít kích hoạt captcha hơn — đây là bước 3 trong thang trình duyệt ở mục 6, là hướng chính để đọc trang công khai khi bị chặn, chứ không phải ScrapingBee.
+
+## 6. Đọc trang công khai bằng thang trình duyệt (web_fetch → Playwright → Camofox)
+
+Dùng khi cần đọc trang KHÔNG cần đăng nhập: trang shop công khai, trang sản phẩm (giá hiển thị, số đánh giá, số bán làm tròn), trang FastMoss, trang TikTok công khai. Số liệu ở đây chỉ là số hiển thị (thường làm tròn, vd "6k+ sold") — số bán chính xác vẫn chỉ lấy qua API nội bộ ở mục 1.
+
+Thang leo dần — dùng tool nhẹ nhất làm được việc, chỉ leo khi tool dưới không đọc được:
+
+1. **web_fetch** — đọc nhanh trang tĩnh/ít JS. Không chạy JS nhiều, không đăng nhập, không bấm/cuộn.
+2. **Playwright** — trình duyệt thật: mở trang, cuộn, bấm, điền form, chạy JS. Dùng khi web_fetch trả rỗng/lỗi hoặc trang cần tương tác.
+3. **Camofox** — trình duyệt stealth chạy trên server (VanPhongAI 0.9.69, qua Gateway). Dùng khi Playwright bị chặn bot (Cloudflare, "unusual traffic", 403). Tool: `camofox_create_tab`, `camofox_navigate`, `camofox_snapshot`, `camofox_scroll`, `camofox_evaluate`, `camofox_close_tab`. Nhớ đóng tab khi xong (`camofox_close_tab`) để khỏi nặng server.
+4. **ScrapingBee (mục 5)** — chỉ khi cả 3 tool trên đều không đọc được trang công khai mà cần gấp.
+
+Nguyên tắc khi leo thang:
+- Gặp captcha (`/verify/captcha`, kéo mảnh ghép) hoặc 403 liên tục: DỪNG như mục 0, nhờ sếp tự qua — không tự giải, không đổi tool để lách.
+- Không quét hàng loạt trang công khai liên tục; đọc từng trang, nghỉ vài giây giữa các trang.
+- Ghi rõ nguồn + ngày lấy; số bán trên trang công khai thường làm tròn nên chỉ dùng để tham khảo, không thay số API ở mục 1.
