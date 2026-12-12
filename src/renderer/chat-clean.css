@@ -336,3 +336,17 @@
 [data-theme="dark"] .viewtabs button.active .ic, [data-theme="dark"] .ch-hb.on { color: var(--accent2); }
 [data-theme="dark"] .ctx-menu, [data-theme="dark"] .who-menu, [data-theme="dark"] .ch-skillpop, [data-theme="dark"] .tools-pop { background: #2a2b2f; border-color: #3a3c41; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
 [data-theme="dark"] .brand span { color: var(--accent2); }
+
+/* ---------- top-bar icons in full colour (owner, 12/12/2026: solid fill, true-to-life colours) ----------
+   folder = File Explorer yellow (same as the sidebar projects) · moon and sun = gold · team = two blues · connections = green.
+   Help and settings stay neutral. */
+#btnFolder .ic svg path, .ch-hchip .ic svg path { fill: #ffd25e; stroke: #d99a0a; }
+[data-theme="dark"] #btnFolder .ic svg path, [data-theme="dark"] .ch-hchip .ic svg path { fill: #f2b93b; stroke: #f6c453; }
+#btnTheme .ic svg { fill: #ffc21a; stroke: #d99a0a; }
+[data-theme="dark"] #btnTheme .ic svg { fill: #ffc21a; stroke: #ffc21a; }
+#btnTeam .ic svg > :nth-child(1), #btnTeam .ic svg > :nth-child(2) { fill: #2f6fe0; stroke: #2f6fe0; }
+#btnTeam .ic svg > :nth-child(3), #btnTeam .ic svg > :nth-child(4) { fill: #8db8ff; stroke: #8db8ff; }
+[data-theme="dark"] #btnTeam .ic svg > :nth-child(1), [data-theme="dark"] #btnTeam .ic svg > :nth-child(2) { fill: #4f8dff; stroke: #4f8dff; }
+[data-theme="dark"] #btnTeam .ic svg > :nth-child(3), [data-theme="dark"] #btnTeam .ic svg > :nth-child(4) { fill: #a9c9ff; stroke: #a9c9ff; }
+#btnAccounts .ic svg { fill: #1fae73; stroke: #1fae73; }
+[data-theme="dark"] #btnAccounts .ic svg { fill: #46c98b; stroke: #46c98b; }

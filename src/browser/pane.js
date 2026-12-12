@@ -291,7 +291,7 @@ class BrowserPane {
     const tab = { id, view, loading: false };
     this.tabs.set(id, tab);
     const wc = view.webContents;
-    wc.setWindowOpenHandler(({ url: u }) => { if (/^https?:/i.test(u)) this.newTab(u); return { action: 'deny' }; }); // link mở tab mới → tab trong khung
+    this.wireOpen(wc); // link mở tab mới → tab trong khung; cửa sổ đăng nhập bật lên → cửa sổ con thật
     for (const ev of ['did-start-loading', 'did-stop-loading', 'page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => { tab.loading = wc.isLoading(); this.push(); });
     // nhớ trang đang dùng trước khi sang trang đăng nhập Google (vd Canva) → "Mở bằng Chrome SIMI" mở lại đúng trang đó
     wc.on('did-navigate', (_e, u) => {
@@ -311,6 +311,27 @@ class BrowserPane {
     wc.loadURL(normUrl(url)).catch(() => {});
     return tab;
   }
+  // window.open của trang:
+  // - cửa sổ bật lên có kích thước (popup đăng nhập «Continue with Microsoft / Apple / Facebook» của Canva, Notion…)
+  //   → mở cửa sổ con thật, GIỮ window.opener: trang đăng nhập gửi kết quả về trang gốc rồi tự đóng.
+  //   Trước đây popup bị mở thành tab thường → mất opener → tab trắng trang, trang gốc vẫn «chưa đăng nhập».
+  // - link mở tab mới (target=_blank) → tab trong khung như cũ.
+  wireOpen(wc) {
+    wc.setWindowOpenHandler(({ url: u, disposition }) => {
+      if (disposition === 'new-window' && (/^https?:/i.test(u) || u === 'about:blank' || u === '')) {
+        const win = this.getWindow && this.getWindow();
+        return { action: 'allow', overrideBrowserWindowOptions: {
+          width: 520, height: 720, autoHideMenuBar: true, backgroundColor: '#ffffff',
+          ...(win && !win.isDestroyed() ? { parent: win } : {}),
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+        } };
+      }
+      if (/^https?:/i.test(u)) this.newTab(u);
+      return { action: 'deny' };
+    });
+    wc.on('did-create-window', (child) => this.wireOpen(child.webContents)); // popup mở tiếp popup (bước xác minh 2 lớp…)
+  }
+
   // Chrome DevTools Protocol của chính tab (không lộ ra trang): khi AI đang làm thì tự xử lý hộp thoại alert / confirm
   // và hộp chọn tệp (không bật cửa sổ chọn tệp của Windows – AI đưa thẳng đường dẫn tệp vào trang).
   attachCdp(tab) {
