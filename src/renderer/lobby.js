@@ -66,11 +66,11 @@
           el('span', { class: 'grow' }),
           el('button', { class: 'btn small lb-npcbtn', id: 'lbNpcBtn', title: 'Đi tới quầy lễ tân hỏi Trợ lý SIMI: hướng dẫn từng bước, mẹo dùng AI (phím F1)', onclick: () => goNpc() }, U.simiBot('lb'), 'Trợ lý SIMI'),
           el('div', { class: 'lb-bar' },
-            el('button', { class: 'btn small lb-ic', id: 'lbMusicBtn', 'aria-label': 'Nhạc nền', onclick: () => toggleMusic() }, '🎵'),
-            el('button', { class: 'btn small lb-ic', id: 'lbMuteAllBtn', 'aria-label': 'Tắt mọi tiếng', onclick: () => toggleMuteAll() }, '🔊'),
-            el('button', { class: 'btn small lb-ic lb-phone', id: 'lbPhone', title: 'Dùng Sảnh trên điện thoại: quét mã QR để đăng nhập', 'aria-label': 'Điện thoại', onclick: openPhone }, '📱'),
-            el('button', { class: 'btn small lb-ic', id: 'lbOverview', title: 'Nhìn toàn bộ quán', 'aria-label': 'Toàn cảnh', onclick: () => L.scene && L.scene.overview() }, '🗺'),
-            el('button', { class: 'btn small lb-ic', id: 'lbFocus', title: 'Về chỗ mình – camera đi theo nhân vật của bạn', 'aria-label': 'Về chỗ mình', onclick: () => L.scene && L.scene.focusSelf() }, '🎯')),
+            el('button', { class: 'btn small lb-ic', id: 'lbMusicBtn', 'aria-label': 'Nhạc nền', onclick: () => toggleMusic() }, icon('music')),
+            el('button', { class: 'btn small lb-ic', id: 'lbMuteAllBtn', 'aria-label': 'Tắt mọi tiếng', onclick: () => toggleMuteAll() }, icon('volume')),
+            el('button', { class: 'btn small lb-ic lb-phone', id: 'lbPhone', title: 'Dùng Sảnh trên điện thoại: quét mã QR để đăng nhập', 'aria-label': 'Điện thoại', onclick: openPhone }, icon('phone')),
+            el('button', { class: 'btn small lb-ic', id: 'lbOverview', title: 'Nhìn toàn bộ quán', 'aria-label': 'Toàn cảnh', onclick: () => L.scene && L.scene.overview() }, icon('map')),
+            el('button', { class: 'btn small lb-ic', id: 'lbFocus', title: 'Về chỗ mình – camera đi theo nhân vật của bạn', 'aria-label': 'Về chỗ mình', onclick: () => L.scene && L.scene.focusSelf() }, icon('locate'))),
           el('button', { class: 'lb-unfold', id: 'lbUnfold', title: 'Mở khung chat', 'aria-label': 'Mở khung chat', onclick: () => showSide(true) },
             icon('sideOpen'), el('span', { text: 'Chat' }), el('em', { class: 'badge hidden', id: 'lbUnfoldN' }))),
         el('div', { class: 'lb-emotes' }, EMOTES.map((e) => el('button', { title: 'Biểu cảm', onclick: () => sendEmote(e) }, e)),
@@ -1228,8 +1228,8 @@
   }
   function renderSound() {
     const m = $('#lbMusicBtn'); const a = $('#lbMuteAllBtn');
-    if (m) { m.textContent = '🎵'; m.classList.toggle('off', !musicOn() || allOff()); m.title = soundOff() ? 'Admin đang tắt tiếng cả Sảnh' : musicOn() ? 'Nhạc nền SIMI Radio: đang bật – bấm để tắt' : 'Nhạc nền SIMI Radio: đang tắt – bấm để bật'; m.setAttribute('aria-pressed', String(musicOn() && !allOff())); }
-    if (a) { a.textContent = allOff() ? '🔇' : '🔊'; a.classList.toggle('off', allOff()); a.title = soundOff() ? 'Admin đang tắt tiếng cả Sảnh' : allOff() ? 'Đang tắt mọi tiếng (nhạc, màn chiếu, hiệu ứng) – bấm để bật lại' : 'Tắt mọi tiếng trong Sảnh (nhạc, màn chiếu, hiệu ứng)'; a.setAttribute('aria-pressed', String(allOff())); }
+    if (m) { m.replaceChildren(U.icon('music')); m.classList.toggle('off', !musicOn() || allOff()); m.title = soundOff() ? 'Admin đang tắt tiếng cả Sảnh' : musicOn() ? 'Nhạc nền SIMI Radio: đang bật – bấm để tắt' : 'Nhạc nền SIMI Radio: đang tắt – bấm để bật'; m.setAttribute('aria-pressed', String(musicOn() && !allOff())); }
+    if (a) { a.replaceChildren(U.icon(allOff() ? 'volumeOff' : 'volume')); a.classList.toggle('off', allOff()); a.title = soundOff() ? 'Admin đang tắt tiếng cả Sảnh' : allOff() ? 'Đang tắt mọi tiếng (nhạc, màn chiếu, hiệu ứng) – bấm để bật lại' : 'Tắt mọi tiếng trong Sảnh (nhạc, màn chiếu, hiệu ứng)'; a.setAttribute('aria-pressed', String(allOff())); }
   }
   const sfx = (n) => { if (!allOff() && U.sfx) U.sfx(n); };
 

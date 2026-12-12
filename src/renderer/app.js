@@ -58,6 +58,12 @@
     building: '<path d="M5 20.5V6a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 15 6v14.5"/><path d="M15 10h3a1.5 1.5 0 0 1 1.5 1.5v9"/><path d="M3.5 20.5h17"/><path d="M8.5 8.5h3M8.5 12h3M8.5 15.5h3"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
     moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+    music: '<path d="M9 18V5.5l11-2v12.5"/><circle cx="6.5" cy="18" r="2.6"/><circle cx="17.5" cy="16" r="2.6"/>',
+    volume: '<path d="M3.5 9.5h3.8L12 5.5v13l-4.7-4H3.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/>',
+    volumeOff: '<path d="M3.5 9.5h3.8L12 5.5v13l-4.7-4H3.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.3h3"/>',
+    map: '<path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
+    locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     trash: '<path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12"/><path d="M10 11v6M14 11v6"/>',
     globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5S14.5 17.9 12 20.5C9.5 17.9 8.4 15.1 8.4 12S9.5 6.1 12 3.5z"/>',
@@ -872,12 +878,11 @@
     const draw = () => {
       const A = S.acc;
       body.replaceChildren(
-        el('p', { class: 'lead', text: 'Đăng nhập tài khoản bạn đã có. App dùng chính công cụ chính hãng trên máy, không lấy mật khẩu hay token của bạn.' }),
+        el('p', { class: 'lead', text: 'Một key SIMI dùng được mọi model và skill. Tài khoản riêng chỉ cần khi bạn muốn dùng gói Claude, ChatGPT hay Gemini của chính mình.' }),
         simiCard(A ? A.simi : null),
-        el('div', { class: 'acc-sep', text: 'Hoặc dùng tài khoản riêng' }),
+        el('div', { class: 'acc-sep', text: 'Tài khoản riêng · không bắt buộc' }),
         el('div', { class: 'acc-grid' }, PROVIDERS.map((p) => providerCard(p, A ? A[p.key] : null))),
-        keysCard(),
-        el('details', { class: 'adv' }, el('summary', { text: 'Nâng cao: Gemini CLI (cho API key trả phí / Enterprise)' }), providerCard({ key: 'gemini', src: 'gemini-cli', name: 'Gemini CLI', sub: 'Tài khoản Google thường đã chuyển sang Antigravity từ 18/6/2026', brand: 'gemini', login: 'gemini-login', install: 'gemini-install', needNode: true }, A ? A.gemini : null)));
+        el('details', { class: 'adv' }, el('summary', { text: 'Nâng cao: API key trả phí, Gemini CLI' }), keysCard(), providerCard({ key: 'gemini', src: 'gemini-cli', name: 'Gemini CLI', sub: 'Tài khoản Google thường đã chuyển sang Antigravity từ 18/6/2026', brand: 'gemini', login: 'gemini-login', install: 'gemini-install', needNode: true }, A ? A.gemini : null)));
     };
     draw();
     if (!S.acc) body.prepend(el('div', { class: 'loading' }, el('span', { class: 'spin' }), ' Đang kiểm tra các tài khoản trên máy…'));
@@ -895,6 +900,19 @@
       await refreshAccounts();
       if (JSON.stringify(S.acc) !== before && $('#modalTitle').textContent === 'Kết nối tài khoản AI') { clearInterval(S.pollT); openAccounts(); toast('Đã cập nhật trạng thái kết nối'); }
     }, 5000);
+  }
+
+  // logo chính thức của hãng (main lấy từ trang chủ của hãng, lưu trên máy); chưa có thì chữ cái trên nền màu hãng
+  let brandIcons = null;
+  const brandIconsReady = () => brandIcons || (brandIcons = window.vp.brandIcons ? window.vp.brandIcons().catch(() => ({})) : Promise.resolve({}));
+  function brandLogo(brand, name) {
+    const box = el('span', { class: 'logo', text: name.charAt(0) });
+    brandIconsReady().then((m) => {
+      if (!m || !m[brand]) return;
+      const img = el('img', { src: m[brand], alt: '' });
+      img.addEventListener('load', () => { box.textContent = ''; box.classList.add('img'); box.append(img); });
+    });
+    return box;
   }
 
   function providerCard(p, st) {
@@ -947,8 +965,8 @@
         if (!r.ok && p.key === 'gemini' && /Antigravity từ 18\/6\/2026/.test(r.text)) { pill.className = 'pill off'; pill.textContent = 'Google ngừng hỗ trợ tài khoản cá nhân'; if (S.acc?.gemini) { S.acc.gemini.loggedIn = false; S.acc.gemini.ineligible = true; } updateBanner(); renderRoster(); }
       });
       btns.append(test);
-      if (st.loggedIn === true || connected(p.src)) btns.append(el('button', { class: 'btn small', title: 'Chọn model hiện trong danh sách (kể cả bản cũ, tự thêm tên model)', onclick: () => openModelPrefs(p.src, p.name, { back: openAccounts }) }, '⚙️ Chọn model'));
-      if (connected(p.src)) btns.append(el('button', { class: 'linkbtn small', text: 'Dùng cho cả phòng', onclick: () => applyPreset(p.src) }));
+      if (st.loggedIn === true || connected(p.src)) btns.append(el('button', { class: 'btn small', title: 'Chọn model hiện trong danh sách (kể cả bản cũ, tự thêm tên model)', onclick: () => openModelPrefs(p.src, p.name, { back: openAccounts }) }, icon('sliders'), 'Chọn model'));
+      if (connected(p.src)) btns.append(el('span', { class: 'grow' }), el('button', { class: 'linkbtn small', text: 'Dùng cho cả phòng', onclick: () => applyPreset(p.src) }));
     }
     const models = el('div', { class: 'acc-models' });
     if (st && (st.loggedIn === true || (st.installed && p.key === 'antigravity'))) {
@@ -958,26 +976,44 @@
         else if (r.error) models.replaceChildren(el('small', { class: 'bad', text: r.error }));
       });
     }
-    const card = el('div', { class: 'acc-card ' + cls, style: `--b:${color}` },
+    const card = el('div', { class: 'acc-card acc-row ' + cls, style: `--b:${color}` },
       el('div', { class: 'acc-top' },
-        el('span', { class: 'logo', text: p.name.charAt(0) }),
-        el('div', { class: 'acc-name' }, el('b', { text: p.name }), el('small', { text: p.sub })),
-        pill),
-      st && (st.account || st.version) ? el('div', { class: 'acc-info' }, st.account ? el('span', { text: st.account }) : null, st.version ? el('span', { class: 'dim', text: st.version }) : null) : null,
+        brandLogo(p.brand, p.name),
+        el('div', { class: 'acc-name' }, el('b', {}, p.name, pill), el('small', { text: p.sub })),
+        btns),
+      st && st.loggedIn === true && (st.account || st.version) ? el('div', { class: 'acc-info' }, st.account ? el('span', { text: st.account }) : null, st.version ? el('span', { class: 'dim', text: 'Phiên bản ' + st.version }) : null) : null,
       st && st.note ? el('div', { class: 'acc-info dim' + (st.ineligible ? ' warn' : ''), text: st.note }) : null,
-      models, btns, msg);
+      models, msg);
     return card;
   }
 
   function simiCard(st) {
     const msg = el('div', { class: 'acc-msg' });
-    const chk = (ok, label, hint) => el('li', { class: ok ? 'ok' : ok === null ? 'wait' : 'bad' }, el('span', { text: ok ? '✓' : ok === null ? '…' : '✕' }), el('b', { text: label }), hint ? el('small', { text: hint }) : null);
+    const chk = (ok, label, hint) => el('li', { class: ok ? 'ok' : ok === null ? 'wait' : 'bad' }, el('span', { class: 'mk', 'aria-hidden': 'true', text: ok ? '✓' : ok === null ? '…' : '!' }), el('b', { text: label }), hint ? el('small', { text: hint }) : null);
     const ready = st && st.loggedIn;
     // cài / cập nhật ngay trong app: nhập key trên giao diện, không mở PowerShell, không hiện dòng lệnh
-    const install = el('button', { class: 'btn small' + (ready ? '' : ' primary') }, icon(ready ? 'refresh' : 'bolt'), ready ? 'Cập nhật SIMI' : 'Cài đặt SIMI');
-    install.addEventListener('click', () => window.VPSimiSetup.open({ mode: ready ? 'update' : 'install', status: st }));
-    const btns = el('div', { class: 'acc-btns' }, install);
-    if (st && !st.desktop) btns.append(el('button', { class: 'btn small', title: 'App Codex chính thức của OpenAI (Microsoft Store) – giúp AI điều khiển máy tính', onclick: async () => { await window.vp.simi.getCodex().catch(() => {}); toast('Đã mở trang tải Codex'); } }, '⬇️ Tải Codex'));
+    const setup = () => window.VPSimiSetup.open({ mode: ready ? 'update' : 'install', status: st });
+    const install = el('button', { class: 'btn primary' }, icon(ready ? 'refresh' : 'bolt'), ready ? 'Cập nhật SIMI' : 'Cài đặt SIMI');
+    install.addEventListener('click', setup);
+    const btns = el('div', { class: 'acc-btns' });
+    // SIMI cho Chrome: bộ cài SIMI tải về CODEX_HOME/browser-extension; mỗi máy nạp vào Chrome 1 lần (Developer mode → Load unpacked)
+    const chromeLi = el('li', { class: 'wait' }, el('span', { class: 'mk', 'aria-hidden': 'true', text: '…' }), el('b', { text: 'SIMI cho Chrome' }), el('small', { text: 'đang kiểm tra' }));
+    const chromeBtn = el('button', { class: 'btn small' }, icon('globe'), 'Cài SIMI cho Chrome');
+    chromeBtn.addEventListener('click', async () => {
+      const r = await window.vp.chromeExt('guide').catch(() => null);
+      if (!r || !r.exists) { toast('Máy chưa có SIMI cho Chrome – bấm Cập nhật SIMI để tải về trước'); return setup(); }
+      navigator.clipboard.writeText(r.path).catch(() => {});
+      msg.className = 'acc-msg show';
+      msg.replaceChildren(icon('globe'), el('span', {}, 'Đã mở trang hướng dẫn và chép đường dẫn thư mục. Trong Chrome: chrome://extensions → bật Developer mode → Load unpacked → dán đường dẫn ', el('code', { text: r.path }), '.'));
+    });
+    if (ready) window.vp.chromeExt('path').then((r) => {
+      const ok = r && r.exists;
+      chromeLi.className = ok ? 'ok' : 'bad';
+      chromeLi.querySelector('.mk').textContent = ok ? '✓' : '!';
+      chromeLi.querySelector('small').textContent = ok ? 'đã tải về máy' : 'chưa tải';
+    }).catch(() => chromeLi.remove());
+    if (ready) btns.append(chromeBtn);
+    if (st && !st.desktop) btns.append(el('button', { class: 'btn small', title: 'App Codex chính thức của OpenAI (Microsoft Store) – giúp AI điều khiển máy tính', onclick: async () => { await window.vp.simi.getCodex().catch(() => {}); toast('Đã mở trang tải Codex'); } }, icon('download'), 'Tải Codex'));
     if (ready) {
       const test = el('button', { class: 'btn small' }, icon('bolt'), 'Thử');
       test.addEventListener('click', async () => {
@@ -988,29 +1024,41 @@
         msg.className = 'acc-msg show ' + (r.ok ? 'ok' : 'bad');
       });
       btns.append(test,
-        el('button', { class: 'btn small', onclick: () => { closeModal(); window.VPChat && window.VPChat.setView('chat'); } }, '💬 Mở Chat'),
+        el('button', { class: 'btn small', onclick: () => { closeModal(); window.VPChat && window.VPChat.setView('chat'); } }, icon('message'), 'Mở Chat'),
+        el('span', { class: 'grow' }),
         el('button', { class: 'linkbtn small', text: 'Dùng cho cả phòng', onclick: () => applyPreset('simi') }));
     }
     const models = el('div', { class: 'acc-models' });
     if (ready) window.vp.listModels('simi').then((r) => {
-      const list = (r.models || []).filter((m) => m.id).slice(0, 10);
-      if (list.length) models.replaceChildren(el('small', { text: r.live ? 'Model trong Combo của bạn:' : 'Model (lưu trên máy):' }), ...list.map((m) => el('span', { class: 'mtag', title: m.note || m.id, text: m.label })));
+      const all = (r.models || []).filter((m) => m.id);
+      const list = all.slice(0, 6);
+      if (list.length) models.replaceChildren(el('small', { text: r.live ? `${all.length} model trong Combo` : 'Model (lưu trên máy)' }), ...list.map((m) => el('span', { class: 'mtag', title: m.note || m.id, text: m.label })),
+        all.length > list.length ? el('span', { class: 'mtag more', title: all.slice(6).map((m) => m.label).join(', '), text: `+${all.length - list.length}` }) : '');
       else if (r.error) models.replaceChildren(el('small', { class: 'bad', text: r.error }));
     });
-    let status = 'Đang kiểm tra…', cls = 'wait';
-    if (st) { if (ready) { status = 'Đã kết nối'; cls = 'on'; } else if (st.configured) { status = 'Thiếu key team'; cls = 'mid'; } else { status = 'Chưa cài'; cls = 'off'; } }
+    let cls = 'wait';
+    if (st) cls = ready ? 'on' : st.configured ? 'mid' : 'off';
+    const host = st && st.baseUrl ? st.baseUrl.replace(/^https?:\/\//, '').replace(/\/v1$/, '') : '';
+    const summary = !st ? 'Đang kiểm tra…' : ready ? ['Đã sẵn sàng', host, st.skills ? st.skills + ' skill' : ''].filter(Boolean).join(' · ')
+      : st.configured ? 'Thiếu key team – bấm Cập nhật SIMI để nhập key' : 'Chưa cài trên máy này – bấm Cài đặt SIMI';
+    const checks = st ? el('ul', { class: 'simi-checks' },
+      chk(st.codex && st.codex.installed, 'Codex', st.codex && st.codex.installed ? st.codex.version : 'bộ cài SIMI sẽ tự cài'),
+      chk(st.configured, 'Gateway', host || 'chưa cấu hình'),
+      chk(st.hasKey, 'Key team', st.hasKey ? 'đã lưu trên máy' : 'chưa có'),
+      chk(st.skills > 0, 'Skill SIMI', `${st.skills} skill`),
+      chk(st.browserMcp, 'Trình duyệt', st.browserMcp ? 'MCP đã bật' : 'chưa có'),
+      ready ? chromeLi : null) : null;
+    let detail = null;
+    if (checks) {
+      detail = el('details', { class: 'acc-detail' }, el('summary', { text: 'Chi tiết kết nối và model' }), checks, models);
+      if (!(ready && st.codex && st.codex.installed && st.hasKey && st.skills > 0 && st.browserMcp)) detail.open = true; // có mục lỗi → mở sẵn
+    }
     return el('div', { class: 'acc-card simi ' + cls, style: '--b:#0a78f0' },
       el('div', { class: 'acc-top' },
         el('span', { class: 'logo simi' }, el('img', { src: 'brand/simi.png', alt: 'SIMI' })),
-        el('div', { class: 'acc-name' }, el('b', { text: 'SIMI Gateway' }), el('small', { text: 'Một key team → mọi model trong Combo + skill SIMI (ảnh, video, PDF, web, trình duyệt…)' })),
-        el('span', { class: 'pill ' + cls, text: status })),
-      st ? el('ul', { class: 'simi-checks' },
-        chk(st.codex && st.codex.installed, 'Codex', st.codex && st.codex.installed ? st.codex.version : 'bộ cài SIMI sẽ tự cài'),
-        chk(st.configured, 'Gateway', st.baseUrl ? st.baseUrl.replace(/^https?:\/\//, '') : 'chưa cấu hình'),
-        chk(st.hasKey, 'Key team', st.hasKey ? 'đã lưu trên máy' : 'chưa có'),
-        chk(st.skills > 0, 'Skill SIMI', `${st.skills} skill`),
-        chk(st.browserMcp, 'Trình duyệt', st.browserMcp ? 'MCP đã bật' : 'chưa có')) : null,
-      models, btns, msg);
+        el('div', { class: 'acc-name' }, el('b', { text: 'SIMI AI' }), el('small', { class: 'st ' + cls, text: summary })),
+        install),
+      btns.childNodes.length ? btns : null, msg, detail);
   }
 
   function keysCard() {

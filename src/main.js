@@ -725,6 +725,33 @@ function registerIpc() {
   handle('shell:openOutput', () => shell.openPath(outputDir()));
   handle('shell:openFile', (p) => { if (!isResultFile(p)) throw new Error('Không được phép'); return shell.openPath(p); });
   handle('shell:showFile', (p) => { if (isResultFile(p)) shell.showItemInFolder(p); });
+  // Logo chính thức của các hãng AI: lấy biểu tượng trang chủ của chính hãng (qua dịch vụ favicon của Google), lưu
+  // userData/brand-icons, 30 ngày lấy lại 1 lần. Muốn dùng file logo chính thức tải từ trang thương hiệu thì đặt vào
+  // src/renderer/brand/<claude|openai|gemini|ollama>.png|svg – file đặt sẵn được ưu tiên. Lỗi mạng → app hiện chữ cái.
+  const BRAND_SITES = { claude: 'claude.ai', openai: 'chatgpt.com', gemini: 'gemini.google.com', ollama: 'ollama.com' };
+  handle('brand:icons', async () => {
+    const dir = path.join(app.getPath('userData'), 'brand-icons');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = {};
+    await Promise.all(Object.entries(BRAND_SITES).map(async ([key, site]) => {
+      try {
+        for (const ext of ['svg', 'png']) {
+          const own = path.join(__dirname, 'renderer', 'brand', `${key}.${ext}`);
+          if (fs.existsSync(own)) { out[key] = `brand/${key}.${ext}`; return; }
+        }
+        const file = path.join(dir, key + '.png');
+        const fresh = fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 30 * 86400e3;
+        if (!fresh) {
+          const r = await fetch(`https://www.google.com/s2/favicons?domain=${site}&sz=64`, { signal: AbortSignal.timeout(8000) });
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (r.ok && buf.length > 200 && buf[0] === 0x89 && buf[1] === 0x50) fs.writeFileSync(file, buf); // chỉ nhận PNG thật
+        }
+        if (fs.existsSync(file)) out[key] = 'data:image/png;base64,' + fs.readFileSync(file).toString('base64');
+      } catch { /* không có mạng: giữ chữ cái */ }
+    }));
+    return out;
+  });
+
   // SIMI cho Chrome: bộ cài SIMI đặt ở CODEX_HOME/browser-extension; trả đường dẫn để chép, hoặc mở trang hướng dẫn có hình
   handle('shell:chromeExt', async (what) => {
     const dir = path.join(process.env.CODEX_HOME || path.join(require('os').homedir(), '.codex'), 'browser-extension');

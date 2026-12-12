@@ -9,6 +9,7 @@ import { tetOn } from './tet.js';
 import { xmasOn } from './xmas.js';
 import { BAR, buildBar, POOL_FELT, FORTUNE, IDEAS, BAR_X, CINEMA_X } from './bar.js';
 import { mergeStatic } from './merge.js';
+import { simiFaceSvg } from './simi-face.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 
 const ROOM = BAR;
@@ -568,18 +569,21 @@ class Lobby3D {
     put(new THREE.CylinderGeometry(0.06, 0.07, 0.02, 16), m('#c2cad6', 0.3, { metalness: 0.6 }), 0.36, 0.98, 0.78, false);
     put(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m('#f5c518', 0.25, { metalness: 0.6 }), 0.36, 0.99, 0.78, false);
     put(new THREE.CylinderGeometry(0.04, 0.035, 0.1, 12), m('#0a78f0', 0.4), 0.55, 1.02, 0.6, false);
-    // vách sau lưng: logo + dấu hỏi lớn
+    // vách sau lưng: mặt robot SIMI (linh vật) + tên Trợ lý
     put(new THREE.BoxGeometry(2.5, 1.85, 0.1), m('#0a5cc2', 0.55), 0, 0.925, -0.82);
     put(new THREE.BoxGeometry(2.6, 0.08, 0.16), m('#ffffff', 0.5), 0, 1.89, -0.82);
     const bc = document.createElement('canvas'); bc.width = 1024; bc.height = 720;
     const b = bc.getContext('2d');
     const grd = b.createLinearGradient(0, 0, 1024, 720); grd.addColorStop(0, '#0a78f0'); grd.addColorStop(1, '#0a4aa8'); b.fillStyle = grd; b.fillRect(0, 0, 1024, 720);
     b.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 7; i++) { b.beginPath(); b.arc(120 + i * 150, 640 - (i % 2) * 60, 90, 0, 7); b.fill(); }
-    b.fillStyle = '#ffd34d'; b.beginPath(); b.arc(512, 250, 150, 0, 7); b.fill();
-    b.fillStyle = '#0a4aa8'; b.font = '900 230px Nunito, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText('?', 512, 262);
+    b.fillStyle = 'rgba(255,255,255,.16)'; b.beginPath(); b.arc(512, 250, 160, 0, 7); b.fill();
+    b.textAlign = 'center'; b.textBaseline = 'middle';
     b.fillStyle = '#ffffff'; b.font = '900 96px Nunito, sans-serif'; b.fillText('Trợ lý SIMI', 512, 500);
     b.font = '800 46px Nunito, sans-serif'; b.fillStyle = 'rgba(255,255,255,.85)'; b.fillText('Hướng dẫn · Mẹo AI · Hỏi đáp', 512, 590);
     const btex = new THREE.CanvasTexture(bc); btex.colorSpace = THREE.SRGBColorSpace; btex.anisotropy = 4;
+    const face = new Image(); // vẽ mặt robot khi ảnh SVG nạp xong (vẽ đè lên vòng sáng)
+    face.onload = () => { b.drawImage(face, 512 - 135, 250 - 135, 270, 270); btex.needsUpdate = true; };
+    face.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(simiFaceSvg('wf'));
     const back = new THREE.Mesh(new THREE.PlaneGeometry(2.36, 1.66), new THREE.MeshBasicMaterial({ map: btex, toneMapped: false })); back.position.set(0, 0.94, -0.765); g.add(back);
     // 2 chậu cây hai bên vách
     for (const side of [-1, 1]) {
@@ -599,7 +603,7 @@ class Lobby3D {
     const sig = JSON.stringify(look);
     if (!this.npc) {
       const plate = document.createElement('div'); plate.className = 'plate3d lobby npc';
-      plate.innerHTML = '<span class="npc-q">?</span><span class="pl-row"><span class="pl-name"></span></span><span class="pl-sub"><span class="pl-title">Bấm để hỏi mình</span></span>';
+      plate.innerHTML = '<span class="npc-q">' + simiFaceSvg('nq') + '</span><span class="pl-row"><span class="pl-name"></span></span><span class="pl-sub"><span class="pl-title">Bấm để hỏi mình</span></span>';
       plate.addEventListener('click', (e) => { const r = plate.getBoundingClientRect(); this.npcWave(); this.opts.onNpcClick && this.opts.onNpcClick(r.left + r.width / 2, r.bottom); e.stopPropagation(); });
       this.layer.append(plate);
       this.npc = { plate, facing: NPC.face, pos: { x: NPC.x - Math.sin(NPC.face) * 0.08, z: NPC.z - Math.cos(NPC.face) * 0.08 }, m: { id: 'npc' } };

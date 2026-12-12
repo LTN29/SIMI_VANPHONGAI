@@ -76,8 +76,8 @@ async function checkClaude(cfg) {
     const logged = r.code === 0 && (!info || (info.authMethod && info.authMethod !== 'none') || info.loggedIn === true);
     const who = info && (info.email || info.account?.email || info.accountEmail || '');
     const plan = info && (info.subscriptionType || info.plan || '');
-    const method = info && info.authMethod ? { 'claude.ai': 'tài khoản Claude', oauth_token: 'token đăng nhập', api_key: 'API key', api_key_helper: 'API key', third_party: 'nhà cung cấp khác' }[info.authMethod] || info.authMethod : '';
-    return { ...v, loggedIn: logged, account: [who, plan, method].filter(Boolean).join(' · ') };
+    const method = info && info.authMethod && info.authMethod !== 'none' ? { 'claude.ai': 'tài khoản Claude', oauth_token: 'token đăng nhập', api_key: 'API key', api_key_helper: 'API key', third_party: 'nhà cung cấp khác' }[info.authMethod] || info.authMethod : '';
+    return { ...v, loggedIn: logged, account: logged ? [who, plan, method].filter(Boolean).join(' · ') : '' };
   } catch (e) { return { ...v, loggedIn: null, note: firstLine(e.message) }; }
 }
 

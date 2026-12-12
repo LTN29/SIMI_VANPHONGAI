@@ -367,3 +367,101 @@
 .np-h .np-av .simibot { width: 40px; height: 40px; }
 .npc-coach .nc-av .simibot { width: 36px; height: 36px; }
 .lb-npcbtn .simibot, .lb-npcarrow .simibot { width: 20px; height: 20px; margin-right: 6px; }
+
+/* ---------- Kết nối tài khoản AI: SIMI là lối chính (1 dòng trạng thái + 1 nút), tài khoản riêng là danh sách gọn ---------- */
+.acc .lead { margin: 0 0 16px; max-width: 72ch; font-size: 13px; line-height: 1.55; font-weight: 400; color: var(--muted); }
+.acc .acc-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; gap: 12px; box-shadow: none; }
+.acc .acc-card::before { display: none; }
+.acc .acc-card:hover { transform: none; box-shadow: none; }
+.acc .acc-card.on { border-color: var(--line); }
+.acc .acc-top { display: flex; align-items: center; gap: 12px; }
+.acc .acc-top .logo { width: 32px; height: 32px; border-radius: 9px; flex: none; font-size: 14px; font-weight: 600; background: var(--b); box-shadow: none; }
+.acc .acc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acc .acc-name b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; font-weight: 600; }
+.acc .acc-name small { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+/* trạng thái: chấm nhỏ + chữ, không tô nền */
+.acc .acc-top .pill { display: inline-flex; align-items: center; gap: 6px; padding: 0; max-width: none; background: none; border: 0; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.acc .acc-top .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+.acc .acc-top .pill.on { color: var(--ok); } .acc .acc-top .pill.on::before { background: var(--ok); }
+.acc .acc-top .pill.mid { color: #a8690a; } .acc .acc-top .pill.mid::before { background: #e09a1a; }
+[data-theme="dark"] .acc .acc-top .pill.mid { color: #f0b85a; }
+.acc .acc-top .pill.wait::before { animation: accPulse 1.2s ease-in-out infinite; }
+@keyframes accPulse { 50% { opacity: .3; } }
+
+/* thẻ SIMI */
+.acc .acc-card.simi { margin: 0; padding: 18px; gap: 14px; border-color: var(--line2); }
+.acc .simi .acc-top .logo.simi { width: auto; height: 40px; padding: 0 10px; border-radius: 11px; background: #0a6cff; }
+.acc .simi .acc-top .logo.simi img { height: 13px; }
+.acc .simi .acc-name b { font-size: 17px; }
+.acc .simi .acc-name small.st { font-size: 13px; }
+.acc .simi .acc-name small.st.on { color: var(--ok); }
+.acc .simi .acc-name small.st.mid { color: #a8690a; }
+[data-theme="dark"] .acc .simi .acc-name small.st.mid { color: #f0b85a; }
+.acc .simi .acc-top > .btn { flex: none; }
+.acc .acc-btns { gap: 8px; margin: 0; padding: 0; }
+.acc .acc-btns .grow { flex: 1; }
+.acc .acc-btns .btn .ic { width: 15px; height: 15px; }
+.acc details.acc-detail { border-top: 1px solid var(--line); padding-top: 12px; }
+.acc details.acc-detail summary { cursor: pointer; width: fit-content; font-size: 13px; font-weight: 500; color: var(--muted); }
+.acc details.acc-detail summary:hover { color: var(--text); }
+.acc details.acc-detail[open] summary { margin-bottom: 12px; }
+.acc .simi-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 0; padding: 0; font-size: 13px; }
+.acc .simi-checks li { gap: 8px; min-width: 0; }
+.acc .simi-checks li .mk { width: 16px; height: 16px; flex: none; font-size: 10px; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.acc .simi-checks li.bad .mk { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
+.acc .simi-checks li.wait .mk { color: var(--muted); background: var(--panel3); }
+.acc .simi-checks li b { font-weight: 500; color: var(--text); white-space: nowrap; }
+.acc .simi-checks li small { font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc .acc-models { gap: 6px; }
+.acc details.acc-detail .acc-models { margin-top: 12px; }
+.acc .acc-models:empty { display: none; }
+.acc .acc-models small { font-size: 12px; font-weight: 400; color: var(--muted); margin-right: 4px; }
+.acc .mtag { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); }
+.acc .mtag.more { color: var(--muted); }
+
+/* tài khoản riêng: danh sách, mỗi dòng 1 tài khoản */
+.acc .acc-sep { margin: 22px 0 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.acc .acc-grid { display: flex; flex-direction: column; gap: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.acc .acc-grid .acc-card { gap: 8px; padding: 12px 16px; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.acc .acc-grid .acc-card:first-child { border-top: 0; }
+.acc .acc-row .acc-top .acc-btns { flex: none; justify-content: flex-end; }
+.acc .acc-row .acc-info, .acc .acc-row .acc-models { padding-left: 44px; }
+.acc .acc-row .acc-msg.show { margin-left: 44px; }
+.acc .acc-info { font-size: 12px; font-weight: 400; color: var(--muted); gap: 4px 10px; }
+.acc .acc-info .dim { color: var(--muted); }
+.acc .acc-info.warn { color: var(--err); }
+/* một nút chính cho cả hộp; nút ở dòng tài khoản riêng là nút phụ */
+.acc .acc-row .btn.primary { background: var(--accentSoft); color: var(--accent); border-color: transparent; box-shadow: none; }
+.acc .acc-row .btn.primary:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+[data-theme="dark"] .acc .acc-row .btn.primary { color: var(--accent2); }
+
+/* nâng cao */
+.acc details.adv { margin-top: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.acc details.adv summary { font-size: 13px; font-weight: 500; color: var(--muted); }
+.acc details.adv[open] summary { margin-bottom: 8px; }
+.acc details.adv .acc-card { padding: 12px 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.acc details.adv .acc-card.keys { margin-top: 0; }
+.acc .keyrow .kl { font-weight: 500; }
+.acc .keyrow .dot.off { background: var(--dim); }
+@media (max-width: 720px) { .acc .acc-row .acc-top { flex-wrap: wrap; } .acc .acc-row .acc-top .acc-btns { width: 100%; padding-left: 44px; justify-content: flex-start; } }
+.acc .acc-top .logo.img { background: #fff; border: 1px solid var(--line); }
+.acc .acc-top .logo.img img { width: 20px; height: 20px; display: block; }
+
+/* ---------- Thanh công cụ Sảnh: icon vẽ (không emoji – emoji trên Windows tối màu lúc màu lúc trắng đen) ---------- */
+.lb-bar .lb-ic .ic { width: 19px; height: 19px; }
+.lb-bar .lb-ic .ic svg { stroke-width: 1.9; }
+#lbMusicBtn .ic svg { stroke: #7c4dff; } #lbMusicBtn .ic svg circle { fill: #7c4dff; }
+#lbMuteAllBtn .ic svg { stroke: #2f6fe0; } #lbMuteAllBtn .ic svg path:first-child { fill: #2f6fe0; }
+#lbPhone .ic svg { stroke: #3b4a63; } #lbPhone .ic svg rect { fill: #e3e9f2; }
+#lbOverview .ic svg { stroke: #138a57; } #lbOverview .ic svg path:first-child { fill: #c9f0dc; }
+#lbFocus .ic svg { stroke: #0a6cff; } #lbFocus .ic svg circle:nth-child(2) { fill: #0a6cff; }
+[data-theme="dark"] #lbMusicBtn .ic svg { stroke: #b39dff; } [data-theme="dark"] #lbMusicBtn .ic svg circle { fill: #b39dff; }
+[data-theme="dark"] #lbMuteAllBtn .ic svg { stroke: #6ea4ff; } [data-theme="dark"] #lbMuteAllBtn .ic svg path:first-child { fill: #6ea4ff; }
+[data-theme="dark"] #lbPhone .ic svg { stroke: #d5dce8; } [data-theme="dark"] #lbPhone .ic svg rect { fill: #3a4459; }
+[data-theme="dark"] #lbOverview .ic svg { stroke: #4fd295; } [data-theme="dark"] #lbOverview .ic svg path:first-child { fill: rgba(79,210,149,.25); }
+[data-theme="dark"] #lbFocus .ic svg { stroke: #6ea4ff; } [data-theme="dark"] #lbFocus .ic svg circle:nth-child(2) { fill: #6ea4ff; }
+/* đang tắt: icon xám rõ ràng (loa có dấu x), không làm mờ cả nút */
+.lb-bar .lb-ic.off { opacity: 1; filter: none; }
+.lb-bar .lb-ic.off .ic svg, .lb-bar .lb-ic.off .ic svg * { stroke: var(--muted) !important; fill: none !important; }
+[data-theme="dark"] .lb-top .btn.lb-npcbtn { background: #2a2412; border-color: rgba(245, 197, 24, .55); color: #ffe27a; } /* nền đặc: không nhìn xuyên cảnh 3D */
+[data-theme="dark"] .lb-top .btn.lb-npcbtn:hover { background: #352d14; }
