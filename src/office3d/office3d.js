@@ -5,6 +5,11 @@ import { Cat } from './cat.js';
 import { Person } from './person.js';
 import { dodgePlates } from './dodge.js';
 import { tetOn } from './tet.js';
+import { xmasOn } from './xmas.js';
+// Góc xoay ngang chuẩn: nhìn thẳng (0), chéo 45° (đẳng cự, mặc định), nhìn ngang (90°). Kéo xoay xong tự trượt về góc chuẩn gần nhất:
+// dừng ở góc lẻ (vd 10°) thì căn phòng thành hình bình hành lệch, nhìn như bị méo.
+const ISO_AZ = Math.PI / 4;
+const snapAz = (a) => [0, ISO_AZ, Math.PI / 2].reduce((b, s) => (Math.abs(s - a) < Math.abs(b - a) ? s : b));
 import { ROOM, SLOTS, DESK, SEAT_DZ, DOOR, POI, OBSTACLES, buildRoom, buildDesk, drawScreen } from './world.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -61,13 +66,13 @@ class Office3D {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
     scene.add(sun, sun.target);
     const fill = new THREE.DirectionalLight('#cfe0ff', 0.45); fill.position.set(8, 6, -2); scene.add(fill);
-    this.world = buildRoom(scene, renderer, { tet: tetOn(opts && opts.tet) });
+    this.world = buildRoom(scene, renderer, { tet: tetOn(opts && opts.tet), xmas: xmasOn(opts && opts.tet) });
 
     // camera trực giao kiểu sa bàn
     this.cam = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
-    this.view = { az: 0.72, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) };
+    this.view = { az: ISO_AZ, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) };
     // góc nhìn muốn tới: kéo / lăn chuột chỉ đổi goal, camera trượt mượt theo trong vòng lặp vẽ
-    this.goal = { az: 0.72, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) };
+    this.goal = { az: ISO_AZ, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) };
     this.updateCamera();
 
     // lưới tìm đường
@@ -118,7 +123,7 @@ class Office3D {
     this.cam.updateProjectionMatrix();
   }
 
-  resetView() { this.goal = { az: 0.72, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) }; }
+  resetView() { this.goal = { az: ISO_AZ, el: 0.66, zoom: 1, target: new THREE.Vector3(0, 0.6, 0.2) }; }
 
   resize() {
     const r = this.root.getBoundingClientRect();
@@ -187,7 +192,7 @@ class Office3D {
           t.x = Math.max(-6, Math.min(6, t.x)); t.z = Math.max(-4, Math.min(4.5, t.z));
           this.goal.target.copy(t);
         } else {
-          this.goal.az = Math.max(0.08, Math.min(1.5, down.az - dx * 0.005));
+          this.goal.az = Math.max(0, Math.min(Math.PI / 2, down.az - dx * 0.005));
           this.goal.el = Math.max(0.32, Math.min(1.25, down.el + dy * 0.0035));
         }
         c.style.cursor = 'grabbing';
@@ -207,7 +212,7 @@ class Office3D {
           if (this.opts.onPersonClick) this.opts.onPersonClick(h.p.agent.id, e.clientX, e.clientY);
           else if (this.opts.onDeskClick) this.opts.onDeskClick(h.p.agent.id);
         }
-      }
+      } else if (down && down.moved && !down.pan) this.goal.az = snapAz(this.goal.az); // xoay xong → về góc chuẩn
       down = null; c.style.cursor = 'grab';
     });
     c.addEventListener('pointerleave', () => { if (!down) this.setHover(null); });

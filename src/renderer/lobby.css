@@ -330,6 +330,7 @@
 .npc-coach .nc-dots i { flex: 1; height: 4px; border-radius: 3px; background: var(--line); transition: background .2s; }
 .npc-coach .nc-dots i.done { background: var(--accent2); } .npc-coach .nc-dots i.on { background: #f5c518; }
 .npc-coach p { margin: 10px 2px 8px; font-size: 14px; line-height: 1.55; font-weight: 600; }
+.npc-coach .nc-act { margin: 0 2px 10px; }
 .npc-coach .nc-hint { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; font-size: 12px; font-weight: 800; color: #9a6b00; }
 [data-theme="dark"] .npc-coach .nc-hint { color: #f5c518; }
 .npc-coach .nc-tapdot { width: 9px; height: 9px; border-radius: 50%; background: #f5c518; box-shadow: 0 0 0 3px rgba(245, 197, 24, .3); flex: none; }

@@ -19,6 +19,26 @@ test('GitHub: cấu hình Codex có url + header Bearer; tắt thì không nạp
   assert.equal(conn.normalize({ name: 'Vp browser', kind: 'stdio', command: 'npx', id: 'vp_browser' }).id, 'u_vp_browser');
 });
 
+test('Playwright · Chrome thật: --extension, mã kết nối tuỳ chọn truyền qua PLAYWRIGHT_MCP_EXTENSION_TOKEN', () => {
+  const p = conn.normalize({ preset: 'playwright_chrome' });
+  assert.equal(p.id, 'playwright_chrome'); assert.deepEqual(p.args, ['-y', '@playwright/mcp@latest', '--extension']);
+  assert.equal(p.tokenEnv, 'PLAYWRIGHT_MCP_EXTENSION_TOKEN'); assert.ok(conn.PRESETS.playwright_chrome.tokenOptional);
+  const cfg = conn.codexConfig([p], () => 'tok-123');
+  assert.deepEqual(cfg['mcp_servers.playwright_chrome.env'], { PLAYWRIGHT_MCP_EXTENSION_TOKEN: 'tok-123' });
+  assert.equal(cfg['mcp_servers.playwright_chrome.startup_timeout_sec'], 120);
+  assert.equal(conn.codexConfig([p], () => '')['mcp_servers.playwright_chrome.env'], undefined, 'không có mã → Chrome hỏi duyệt');
+});
+
+test('Playwright tự thêm cho máy chưa có: cần Node.js, bỏ qua khi bộ cài đã có hoặc đã có kết nối', () => {
+  const added = conn.autoPlaywright([], { node: true });
+  assert.equal(added.length, 1); assert.equal(added[0].preset, 'playwright'); assert.equal(added[0].enabled, true);
+  assert.equal(conn.autoPlaywright([], { node: false }), null);
+  assert.equal(conn.autoPlaywright([], { node: true, installer: true }), null);
+  assert.equal(conn.autoPlaywright([conn.normalize({ preset: 'playwright', enabled: false })], { node: true }), null, 'người dùng đã tắt thì không thêm lại');
+  const gh = conn.normalize({ preset: 'github' });
+  assert.deepEqual(conn.autoPlaywright([gh], { node: true }).map((c) => c.id), ['github', 'playwright']);
+});
+
 test('Playwright (microsoft/playwright-mcp): lệnh cố định npx, không cần token, chỉ thêm cờ an toàn', () => {
   const pw = conn.normalize({ preset: 'playwright', extra: '--headless --browser msedge' });
   assert.equal(pw.id, 'playwright'); assert.equal(pw.kind, 'stdio'); assert.equal(pw.command, 'npx');

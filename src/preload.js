@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('vp', {
   openFile: (p) => ipcRenderer.invoke('shell:openFile', p),
   showFile: (p) => ipcRenderer.invoke('shell:showFile', p),
   openUrl: (u) => ipcRenderer.invoke('shell:openUrl', u),
+  chromeExt: (what) => ipcRenderer.invoke('shell:chromeExt', what),
   chooseDir: () => ipcRenderer.invoke('dialog:chooseDir'),
   saveProjects: (list) => ipcRenderer.invoke('config:projects', list),
   lobby: {

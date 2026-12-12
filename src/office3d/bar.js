@@ -7,6 +7,7 @@
 // Trả về chỗ ngồi (seats), vật cản cho tìm đường, các hàm hoạt cảnh.
 import * as THREE from 'three';
 import { buildTetLobby } from './tet.js';
+import { buildXmasLobby } from './xmas.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -441,7 +442,10 @@ export function buildBar(scene, opts = {}) {
   }
 
   // 🧧 trang trí Tết (mai, đào, quất, đèn lồng, câu đối, băng rôn, cánh hoa bay) – nhóm riêng, không gộp
-  if (opts.tet) buildTetLobby(scene, out, { minX: BAR.minX, maxX: BAR.maxX, minZ: BAR.minZ, maxZ: BAR.maxZ, inZ: BAR.inZ, cinemaX: CINEMA_X, barX: BAR_X, gate: { x: 12.5, z: BAR.maxZ - 0.35, half: 2.2 }, umbrellas: [[-10.4, 13.4], [-6.0, 15.4], [-1.6, 13.2], [3.0, 15.3]], lamps: [[-8.0, 17.0], [-0.5, 11.4], [5.6, 11.4], [17.0, 17.0], [23.2, 11.4], [-12.6, 11.2]] });
+  // 🎄 Giáng sinh (1/12 → 1/1): cây thông lớn ngoài sân, cây nhỏ trong nhà, dây đèn, vòng nguyệt quế, người tuyết, tuyết rơi
+  if (opts.xmas) buildXmasLobby(scene, out, { minX: BAR.minX, maxX: BAR.maxX, minZ: BAR.minZ, maxZ: BAR.maxZ, inZ: BAR.inZ, wallH: BAR.wallH, gate: { x: 12.5, z: BAR.maxZ - 0.35, half: 2.2 },
+    treeSpots: [[6.6, 13.4], [17.6, 13.4], [7.2, 12.6], [-4.0, 13.4]], smallSpots: [[-8.2, 2.6], [24.3, 1.8], [-12.4, -2.0], [15.2, 7.6], [-8.2, 8.4]], snowmanSpots: [[-11.8, 15.6], [21.8, 15.8], [-7.6, 12.0]] });
+  if (opts.tet) buildTetLobby(scene, out, { petals: !opts.xmas, minX: BAR.minX, maxX: BAR.maxX, minZ: BAR.minZ, maxZ: BAR.maxZ, inZ: BAR.inZ, cinemaX: CINEMA_X, barX: BAR_X, gate: { x: 12.5, z: BAR.maxZ - 0.35, half: 2.2 }, umbrellas: [[-10.4, 13.4], [-6.0, 15.4], [-1.6, 13.2], [3.0, 15.3]], lamps: [[-8.0, 17.0], [-0.5, 11.4], [5.6, 11.4], [17.0, 17.0], [23.2, 11.4], [-12.6, 11.2]] });
   mergeStatics(scene, statics);
   // điểm xuất hiện: sân trước quầy lễ tân (lối vào)
   out.spawn = { minX: 8, maxX: 16, minZ: 13, maxZ: 16.5 };

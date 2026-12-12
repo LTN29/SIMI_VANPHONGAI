@@ -24,7 +24,7 @@ export function tetOn(pref, now = new Date()) {
 }
 
 const mats = new Map();
-const std = (color, rough = 0.7, extra = {}) => {
+export const std = (color, rough = 0.7, extra = {}) => {
   const k = color + rough + JSON.stringify(extra);
   if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }));
   return mats.get(k);
@@ -37,7 +37,7 @@ function canvasTex(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // chậu men đỏ viền vàng (có chữ Phúc)
 function pot(g, r, h) {
@@ -205,7 +205,10 @@ function petals(x1, x2, z1, z2, n = 90) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }));
+  // camera trực giao: kích thước điểm tính bằng điểm ảnh (trước đây 0.07 → nhỏ hơn 1 điểm ảnh, gần như không thấy)
+  const c2 = document.createElement('canvas'); c2.width = c2.height = 32; const g2 = c2.getContext('2d');
+  g2.fillStyle = '#fff'; g2.beginPath(); g2.ellipse(16, 16, 14, 8, 0.6, 0, Math.PI * 2); g2.fill();
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, map: new THREE.CanvasTexture(c2), vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, alphaTest: 0.1 }));
   pts.frustumCulled = false;
   const tick = (t, dt = 0.016) => {
     const a = geo.attributes.position.array;
@@ -221,8 +224,24 @@ function petals(x1, x2, z1, z2, n = 90) {
   return { pts, tick };
 }
 
+// chậu cúc vàng (Tết): chậu đỏ + khối hoa vàng, vẽ chung bằng InstancedMesh
+function mums(spots, parent) {
+  if (!spots.length) return;
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+  const parts = [
+    [new THREE.CylinderGeometry(0.17, 0.13, 0.24, 10), std('#b3261e', 0.55), 0.12, 1],
+    [new THREE.IcosahedronGeometry(0.22, 1), std('#ffc21a', 0.75, { flatShading: true }), 0.4, 0.85],
+    [new THREE.IcosahedronGeometry(0.12, 0), std('#3f8f4a', 0.8, { flatShading: true }), 0.27, 1.9],
+  ];
+  for (const [geo, mat, y, sy] of parts) {
+    const m = new THREE.InstancedMesh(geo, mat, spots.length); m.castShadow = true; m.frustumCulled = false;
+    spots.forEach(([x, z], i) => { M.compose(p.set(x, y, z), q, sc.set(sy === 1.9 ? 1.9 : 1, sy === 1.9 ? 0.5 : sy, sy === 1.9 ? 1.9 : 1)); m.setMatrixAt(i, M); });
+    parent.add(m);
+  }
+}
+
 // gộp mọi mesh thường trong nhóm theo vật liệu (giữ InstancedMesh / Points) → cả chục cây + đèn lồng chỉ còn vài chục lần vẽ
-function compact(group) {
+export function compact(group) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const by = new Map(); const gone = []; const m4 = new THREE.Matrix4();
@@ -244,7 +263,7 @@ function compact(group) {
   return group;
 }
 
-const free = (obstacles, x, z, r) => !obstacles.some(([a, b, c, d]) => x + r > a && x - r < c && z + r > b && z - r < d);
+export const free = (obstacles, x, z, r) => !obstacles.some(([a, b, c, d]) => x + r > a && x - r < c && z + r > b && z - r < d);
 
 // ================= Sảnh =================
 // lay: { minX, maxX, minZ, maxZ, inZ, cinemaX, barX, gate: {x, z, half} }
@@ -292,13 +311,33 @@ export function buildTetLobby(scene, out, lay) {
   }
   // mai lớn ở vài chỗ trống trong nhà (chỉ đặt chỗ nào còn trống)
   [[-12.9, 3.6, 'mai'], [5.4, 9.1, 'dao'], [-3.6, 9.1, 'mai'], [24.6, 9.0, 'mai'], [-12.9, -6.5, 'dao']].forEach(([x, z, k], i) => place(blossomTree({ kind: k, h: 2.3, seed: 90 + i, envelopes: 7 }), x, z, 0.36, i * 1.3));
-  // cánh mai / đào bay ngoài sân
-  const pt = petals(lay.minX + 1, lay.maxX - 1, lay.inZ + 0.5, lay.maxZ - 0.6, 110);
-  root.add(pt.pts);
+  // băng rôn lớn trên xà cổng (thấy rõ cả khi nhìn toàn cảnh)
+  const gb = plaque(['Chúc Mừng Năm Mới'], 4.6, 0.78, { sub: t ? `Xuân ${t.name} ${t.year}` : 'An khang thịnh vượng' });
+  gb.position.set(gate.x, 3.86, gate.z + 0.02); still.add(gb);
+  for (const dx of [-2.05, 2.05]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.08), std(GOLD, 0.4)); post.position.set(gate.x + dx, 3.55, gate.z); still.add(post); }
+  // thêm đèn lồng dọc tường sau và tường trái (tránh màn chiếu, băng rôn quầy bar, chỗ đã có)
+  const have = [];
+  const addLan = (x, y, z, s) => { if (have.some(([a, b]) => Math.hypot(a - x, b - z) < 1.2)) return; have.push([x, z]); lan.add(x, y, z, s); };
+  for (const x of [lay.barX + 3.3, lay.barX + 4.9, lay.barX + 6.5]) have.push([x, lay.minZ + 0.45]);
+  for (let x = lay.minX + 1.4; x < lay.maxX - 1; x += 2.3) {
+    if (Math.abs(x - lay.cinemaX) < 3.9 || Math.abs(x - lay.barX) < 2.3) continue;
+    addLan(x, 3.45, lay.minZ + 0.45, 0.95);
+  }
+  for (let z = lay.minZ + 1.6; z < lay.inZ - 0.8; z += 2.3) addLan(lay.minX + 0.45, 3.45, z, 0.95);
+  // chậu cúc vàng dọc hàng rào sân (trừ cổng) và dọc mép hiên
+  const mumSpots = [];
+  for (let x = lay.minX + 1.2; x < lay.maxX - 1; x += 1.05) {
+    if (Math.abs(x - gate.x) < gate.half + 0.6) continue;
+    if (free(out.obstacles, x, lay.maxZ - 1.15, 0.2)) { mumSpots.push([x, lay.maxZ - 1.15]); out.obstacles.push([x - 0.2, lay.maxZ - 1.35, x + 0.2, lay.maxZ - 0.95]); }
+  }
+  mums(mumSpots, root);
+  // cánh mai / đào bay ngoài sân (mùa Giáng sinh thì nhường chỗ cho tuyết)
+  const pt = lay.petals === false ? null : petals(lay.minX + 1, lay.maxX - 1, lay.inZ + 0.5, lay.maxZ - 0.6, 140);
+  if (pt) root.add(pt.pts);
   compact(still); lan.finish(root);
   out.animated.push((time, dt) => {
     lan.tick(time);
-    pt.tick(time, Math.min(0.05, dt || 0.016));
+    if (pt) pt.tick(time, Math.min(0.05, dt || 0.016));
   });
   out.tet = root;
   return root;

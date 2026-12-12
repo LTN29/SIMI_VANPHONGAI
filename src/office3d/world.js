@@ -1,6 +1,7 @@
 // Dựng căn phòng 3D: sàn, tường, cửa sổ, bảng việc, đồ đạc, bàn làm việc.
 import * as THREE from 'three';
 import { buildTetOffice } from './tet.js';
+import { buildXmasOffice } from './xmas.js';
 
 export const ROOM = { minX: -7, maxX: 7, minZ: -5, maxZ: 5, wallH: 3.1 };
 export const SLOTS = [
@@ -381,6 +382,7 @@ export function buildRoom(scene, renderer, opts = {}) {
     sky.offset.x = (t * 0.004) % 1;
   });
   // 🧧 trang trí Tết (chậu đào cạnh cửa, mai, quất, đèn lồng, băng rôn tường trái)
+  if (opts.xmas) buildXmasOffice(scene, out, ROOM, [...OBSTACLES, ...SLOTS.map((p) => [p.x - DESK.w / 2 - 0.2, p.z - 1.3, p.x + DESK.w / 2 + 0.2, p.z + 0.6])], out.obstacles);
   if (opts.tet) buildTetOffice(scene, out, { ...ROOM, door: DOOR }, [...OBSTACLES, ...SLOTS.map((p) => [p.x - DESK.w / 2 - 0.2, p.z - 1.3, p.x + DESK.w / 2 + 0.2, p.z + 0.6])], out.obstacles);
   return out;
 }

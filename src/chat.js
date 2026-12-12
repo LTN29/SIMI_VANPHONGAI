@@ -35,6 +35,7 @@ const PLAYWRIGHT_GUIDE = [
   '- Dùng playwright khi: việc nhiều bước hoặc lặp lại (đăng / sửa nhiều sản phẩm, điền nhiều dòng, lấy bảng qua nhiều trang), trang JS nặng cần chờ ổn định, tải tệp lên, chụp toàn trang / lưu PDF, kiểm tra web của mình (lỗi console, request mạng, giao diện điện thoại).',
   '- Playwright bị chặn bởi Cloudflare / kiểm tra bot (trang không vào được, báo lỗi chặn – KHÔNG phải captcha cần giải tay): thử lại bằng camofox nếu đã bật (xem hướng dẫn Camofox) – camofox chỉ đổi fingerprint trình duyệt, không giải captcha; gặp captcha thì vẫn dừng và báo người dùng.',
   '- Nhanh nhất với việc lặp: viết MỘT đoạn mã Playwright cho browser_run_code (bản mới tên browser_run_code_unsafe) – page.goto, page.getByRole / locator, fill, click, waitFor… chạy cả vòng lặp, trả về JSON gọn – thay vì gọi click / type từng bước. Mã chỉ thao tác trên trang: không đọc / ghi file trên máy, không đọc cookie / mật khẩu / localStorage của tài khoản.',
+  '- Có thêm playwright_chrome (Playwright nối vào Chrome THẬT của người dùng qua extension Playwright MCP Bridge): dùng cho trang người dùng đã đăng nhập sẵn trong Chrome (Shopee Seller, Canva, Facebook, trang quản trị…) – thao tác trên tab của họ, không đóng tab / cửa sổ của họ (không browser_close); việc chạy nền hoặc nhiều trang thì dùng playwright.',
   '- Thao tác lẻ: browser_navigate → browser_snapshot (lấy mã ref) → browser_fill_form gộp nhiều ô trong 1 lần, browser_click, browser_select_option, browser_file_upload; chờ bằng browser_wait_for {text} chứ không chờ cố định.',
   '- Trang cần đăng nhập trong cửa sổ Playwright: mở trang đăng nhập rồi nhờ người dùng tự đăng nhập trong cửa sổ đó (lần sau tự nhớ); không tự gõ mật khẩu, mã OTP.',
   '- Nút gửi / đăng / thanh toán / xoá / đổi cài đặt: hỏi người dùng trước, được đồng ý mới bấm.',
@@ -43,7 +44,7 @@ const PLAYWRIGHT_GUIDE = [
 ].join('\n');
 // bật khi: người dùng thêm kết nối Playwright trong app, HOẶC bộ cài SIMI đã ghi [mcp_servers.playwright] vào config.toml (cả công ty)
 function playwrightOn(cfg, codexCfg) {
-  if (((cfg && cfg.connectors) || []).some((c) => c && c.preset === 'playwright' && c.enabled !== false)) return true;
+  if (((cfg && cfg.connectors) || []).some((c) => c && /^playwright(_chrome)?$/.test(c.preset) && c.enabled !== false)) return true;
   let cc = codexCfg;
   if (cc === undefined) { try { cc = simi.readCodexConfig(); } catch { cc = null; } }
   return !!(cc && cc.playwrightServer);

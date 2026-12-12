@@ -6,11 +6,16 @@ import { Cat } from './cat.js';
 import { Person } from './person.js';
 import { Crowd } from './crowd.js';
 import { tetOn } from './tet.js';
+import { xmasOn } from './xmas.js';
 import { BAR, buildBar, POOL_FELT, FORTUNE, IDEAS, BAR_X, CINEMA_X } from './bar.js';
 import { mergeStatic } from './merge.js';
 import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 
 const ROOM = BAR;
+// Góc xoay ngang chuẩn: nhìn thẳng (0), chéo 45° (đẳng cự, mặc định), nhìn ngang (90°). Kéo xoay xong tự trượt về góc chuẩn gần nhất:
+// dừng ở góc lẻ (vd 10°) thì căn phòng thành hình bình hành lệch, nhìn như bị méo.
+const ISO_AZ = Math.PI / 4;
+const snapAz = (a) => [0, ISO_AZ, Math.PI / 2].reduce((b, s) => (Math.abs(s - a) < Math.abs(b - a) ? s : b));
 
 function angLerp(a, b, t) { const d = ((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; return a + d * t; }
 const STATUS_ICON = { idle: '☕', chat: '💬', work: '🏢', image: '🎨', video: '🎬', web: '🔎', doc: '📄', away: '🌙' };
@@ -109,7 +114,7 @@ class Lobby3D {
     this.scene = new THREE.Scene();
     this.crowd = new Crowd(this.scene, { cap: 300, blobGeo: BLOB_GEO, blobMat: BLOB_MAT }); this.v1 = new THREE.Vector3();
     addLights(this.scene, 2048, { x: (ROOM.minX + ROOM.maxX) / 2, z: (ROOM.minZ + ROOM.maxZ) / 2 }, { x: (ROOM.maxX - ROOM.minX) / 2 + 3, z: (ROOM.maxZ - ROOM.minZ) / 2 + 4 });
-    this.world = buildBar(this.scene, { tet: tetOn(opts.tet) });
+    this.world = buildBar(this.scene, { tet: tetOn(opts.tet), xmas: xmasOn(opts.tet) });
     this.pool = (this.world.poolTables || []).map((T) => ({ ...T, state: null, anim: null }));
     this.games = new Map(); // memberId -> { table, idx }
     this.seats = new Map(this.world.seats.map((st) => [st.id, st]));
@@ -117,8 +122,8 @@ class Lobby3D {
 
     this.cam = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
     // view: góc nhìn đang vẽ; goal: góc nhìn muốn tới (kéo chuột, lăn chuột) → mỗi khung hình trượt mượt về goal
-    this.view = { az: 0.72, el: 0.7, zoom: 0.85, target: new THREE.Vector3(0, 0.6, 0.6) };
-    this.goal = { az: 0.72, el: 0.7, zoom: 0.85 };
+    this.view = { az: ISO_AZ, el: 0.7, zoom: 0.85, target: new THREE.Vector3(0, 0.6, 0.6) };
+    this.goal = { az: ISO_AZ, el: 0.7, zoom: 0.85 };
     this.perf = { acc: 0, n: 0, dpr: DEVICE_DPR(), slow: 0, fast: 0, ceil: DEVICE_DPR(), min: 1 };
 
     this.nav = new NavGrid(ROOM.minX, ROOM.minZ, ROOM.maxX, ROOM.maxZ, 0.2);
@@ -204,7 +209,7 @@ class Lobby3D {
   lookAt(place) {
     const P = PLACES[place]; if (!P) return false;
     this.follow = false; this.panTo = new THREE.Vector3(P.x, 0.6, P.z);
-    Object.assign(this.goal, { zoom: P.zoom, az: 0.72, el: 0.7 });
+    Object.assign(this.goal, { zoom: P.zoom, az: ISO_AZ, el: 0.7 });
     return true;
   }
   // toạ độ màn hình của một khu (để vòng sáng chỉ đúng chỗ) – null nếu chưa có
@@ -213,7 +218,7 @@ class Lobby3D {
     const s = this.project(this.tmpV.set(P.x, P.y, P.z)); const r = this.canvas.getBoundingClientRect();
     return { x: r.left + s.x, y: r.top + s.y, r: Math.max(70, Math.min(170, 110 * this.view.zoom)) };
   }
-  resetView() { Object.assign(this.goal, { az: 0.72, el: 0.7, zoom: 0.85 }); this.follow = true; }
+  resetView() { Object.assign(this.goal, { az: ISO_AZ, el: 0.7, zoom: 0.85 }); this.follow = true; }
   // nhìn toàn bộ quán / quay về nhân vật của mình
   overview() { this.follow = false; this.goal.zoom = OVERVIEW.zoom; this.goal.el = 0.82; this.panTo = new THREE.Vector3(OVERVIEW.x, 0.6, OVERVIEW.z); }
   focusSelf() { this.follow = true; this.goal.zoom = 0.85; this.panTo = null; }
@@ -249,7 +254,7 @@ class Lobby3D {
     const zoom = 1.25; const w = this.cssW || 800, h = this.cssH || 500;
     const perPx = Math.max(8.4, 15.6 / (w / h)) / zoom / h;
     this.follow = false; this.panTo = new THREE.Vector3(c.x - shiftPx * perPx, 0.6, c.z + 3.2);
-    Object.assign(this.goal, { az: 0.05, el: 0.32, zoom });
+    Object.assign(this.goal, { az: 0, el: 0.32, zoom });
   }
 
   ray(clientX, clientY) {
@@ -315,7 +320,7 @@ class Lobby3D {
         if (Math.hypot(dx, dy) > 5) down.moved = true;
         if (down.moved) {
           // chỉ đổi góc muốn tới – camera trượt mượt theo trong vòng lặp vẽ
-          this.goal.az = Math.max(0.05, Math.min(1.52, down.az - dx * 0.005));
+          this.goal.az = Math.max(0, Math.min(Math.PI / 2, down.az - dx * 0.005));
           this.goal.el = Math.max(0.34, Math.min(1.28, down.el + dy * 0.0035));
           c.style.cursor = 'grabbing';
         }
@@ -345,7 +350,7 @@ class Lobby3D {
         else if (p && p.me) this.opts.onSelfClick && this.opts.onSelfClick(e.clientX, e.clientY);
         else if (st) this.sitSelf(st.id);
         else { const pt = this.pickFloor(e.clientX, e.clientY); if (pt) this.walkSelf(pt.x, pt.z, true); }
-      }
+      } else if (down && down.moved && !touches.size) this.goal.az = snapAz(this.goal.az); // xoay xong → về góc chuẩn
       down = null; c.style.cursor = 'crosshair';
     });
     c.addEventListener('wheel', (e) => { e.preventDefault(); this.goal.zoom = Math.max(0.28, Math.min(2.6, this.goal.zoom * Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * 0.0014))); }, { passive: false });

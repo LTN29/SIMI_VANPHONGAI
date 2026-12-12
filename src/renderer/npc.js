@@ -38,7 +38,7 @@
     const { el } = U;
     const name = (N.info && N.info.name) || 'Trợ lý SIMI';
     const ready = !!(N.info && N.info.ready);
-    const head = el('div', { class: 'np-h' }, el('span', { class: 'np-av', text: '🤖' }),
+    const head = el('div', { class: 'np-h' }, el('span', { class: 'np-av' }, U.simiBot(N.busy ? 'working' : '')),
       el('div', { class: 'grow' }, el('b', { text: name }), el('small', { text: ready ? 'Hỏi gì về app cũng được' : 'Hướng dẫn dùng app & AI' })),
       el('button', { class: 'lc-ic', title: 'Đóng', 'aria-label': 'Đóng', onclick: close }, '✕'));
     const tabs = el('div', { class: 'np-tabs', role: 'tablist' }, [['guides', '📘 Hướng dẫn'], ['tips', '💡 Mẹo AI'], ['ask', '💬 Hỏi đáp']].map(([k, t]) =>
@@ -175,12 +175,13 @@
     card.replaceChildren(
       el('i', { class: 'nc-arrow', 'aria-hidden': 'true' }),
       el('div', { class: 'nc-h' },
-        el('span', { class: 'nc-av', 'aria-hidden': 'true', text: c.g.icon || '🤖' }),
+        el('span', { class: 'nc-av', 'aria-hidden': 'true' }, U.simiBot()),
         el('div', { class: 'grow' }, el('b', { text: c.g.title }), el('small', { text: `Bước ${c.i + 1}/${n}` })),
         el('button', { class: 'nc-voice' + (von ? ' on' : ''), id: 'npcVoice', title: von ? 'Tắt giọng đọc' : 'Bật giọng đọc', 'aria-label': von ? 'Tắt giọng đọc' : 'Bật giọng đọc', 'aria-pressed': von ? 'true' : 'false', onclick: toggleVoice }, von ? '🔊' : '🔇'),
         el('button', { class: 'lc-ic', title: 'Thoát hướng dẫn (Esc)', 'aria-label': 'Thoát hướng dẫn', onclick: () => endCoach() }, '✕')),
       el('div', { class: 'nc-dots' }, c.g.steps.map((_, k) => el('i', { class: k === c.i ? 'on' : k < c.i ? 'done' : '' }))),
       el('p', { text: st.text }),
+      st.action ? el('div', { class: 'nc-act' }, el('button', { class: 'btn mini', onclick: () => stepAction(st.action) }, st.action.label)) : '',
       st.target ? el('div', { class: 'nc-hint' }, el('span', { class: 'nc-tapdot', 'aria-hidden': 'true' }), 'Bấm vào chỗ đang sáng để sang bước sau') : '',
       el('div', { class: 'nc-row' },
         el('button', { class: 'btn mini', disabled: c.i === 0, onclick: () => { c.i--; showStep(); } }, '‹ Trước'),
@@ -191,6 +192,17 @@
     card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
     clearSpot();
     setTimeout(() => { if (N.coach === c && c.g.steps[c.i] === st) spot(st); }, st.view || st.place ? 260 : 40);
+  }
+
+  // nút phụ trong một bước: chép chữ, chép đường dẫn / mở trang hướng dẫn SIMI cho Chrome
+  async function stepAction(a) {
+    const copy = (t) => navigator.clipboard.writeText(t).then(() => U.toast('Đã chép: ' + t)).catch(() => U.toast('Không chép được, hãy gõ: ' + t));
+    try {
+      if (a.do === 'copy') return copy(a.value);
+      const r = await window.vp.chromeExt(a.do === 'chromeGuide' ? 'guide' : 'path');
+      if (!r || !r.exists) return U.toast('Máy chưa có SIMI cho Chrome. Bấm 🔌 Kết nối → Cập nhật SIMI trước nhé.');
+      if (a.do === 'chromePath') copy(r.path);
+    } catch { U.toast('Chưa làm được, thử lại sau nhé.'); }
   }
 
   function endCoach(done) {

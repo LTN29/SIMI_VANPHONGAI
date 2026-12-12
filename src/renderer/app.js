@@ -69,6 +69,12 @@
     archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-10M10 12.5h4"/>',
   };
   const icon = (name, cls = '') => el('i', { class: 'ic ' + cls, html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name] || ''}</svg>` });
+  // Robot SIMI – linh vật công ty (đầu trắng, mặt đỏ chữ S, mắt, miệng cười, ăng-ten bi đỏ); CSS: mắt chớp, đang làm thì bi ăng-ten nhấp nháy
+  let botSeq = 0;
+  function simiBot(cls = '') {
+    const n = ++botSeq; const s = 'sb' + n;
+    return el('span', { class: 'simibot ' + cls, 'aria-hidden': 'true', html: `<svg viewBox="0 0 48 48"><defs><linearGradient id="${s}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e8ee"/></linearGradient><linearGradient id="${s}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2414a"/><stop offset="1" stop-color="#c3141c"/></linearGradient><radialGradient id="${s}b" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ff8a8e"/><stop offset=".5" stop-color="#e5252a"/><stop offset="1" stop-color="#b3121a"/></radialGradient></defs><rect x="22.9" y="4.5" width="2.2" height="6" rx="1.1" fill="#d61f26"/><circle class="ball" cx="24" cy="4" r="3.1" fill="url(#${s}b)"/><rect x="0.8" y="20" width="6" height="12" rx="3" fill="#2a2d34"/><rect x="41.2" y="20" width="6" height="12" rx="3" fill="#2a2d34"/><rect x="4.5" y="9.5" width="39" height="34" rx="14" fill="url(#${s}d)" stroke="#c9d0da" stroke-width="1"/><rect x="8.5" y="13.5" width="31" height="26" rx="10.5" fill="url(#${s}f)"/><path d="M28.6 16.4H22.4a2.9 2.9 0 0 0 0 5.8h3.2a2.9 2.9 0 0 1 0 5.8h-6.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><g class="eyes"><ellipse class="eye" cx="14.6" cy="26.2" rx="1.75" ry="2.3" fill="#fff"/><ellipse class="eye" cx="33.4" cy="26.2" rx="1.75" ry="2.3" fill="#fff"/></g><path d="M20.3 32.6q3.7 2.9 7.4 0" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></svg>` });
+  }
   function hydrateIcons(root = document) { root.querySelectorAll('i[data-ic]').forEach((n) => { n.replaceWith(icon(n.dataset.ic)); }); }
 
   // ---------------- trạng thái ----------------
@@ -1097,7 +1103,7 @@
       el('option', { value: 'high', text: 'Đẹp – máy mạnh (card rời): nét tối đa, bóng đổ mượt, không tự hạ' }));
     gfx.value = c.gfx || (c.lobbyLight === true ? 'light' : 'auto');
     const tet = el('select', { id: 'selTet' },
-      el('option', { value: 'auto', text: 'Tự động – bật từ khoảng 12 tuần trước Tết tới rằm tháng Giêng' }),
+      el('option', { value: 'auto', text: 'Tự động – Giáng sinh trong tháng 12, Tết từ khoảng 12 tuần trước Tết tới rằm tháng Giêng' }),
       el('option', { value: 'on', text: 'Luôn bật' }),
       el('option', { value: 'off', text: 'Tắt' }));
     tet.value = ['on', 'off'].includes(c.tetDecor) ? c.tetDecor : 'auto';
@@ -1120,7 +1126,7 @@
       el('div', { class: 'field row' }, sound, el('label', { for: 'chkSound', text: 'Âm thanh dễ thương khi bấm, tương tác, vuốt mèo' })),
       el('div', { class: 'field row' }, lobbyOn, el('label', { for: 'chkLobby', text: 'Vào Sảnh online khi mở app (đồng nghiệp thấy bạn đang dùng AI, nhắn tin được)' })),
       field('Chất lượng đồ hoạ Sảnh 3D', gfx, 'Máy đang dùng app khác thì Sảnh tự giảm nhịp vẽ, thu nhỏ cửa sổ thì dừng vẽ.'),
-      field('🧧 Trang trí Tết (Văn phòng + Sảnh)', tet, 'Mai, đào, cây quất, đèn lồng, câu đối, băng rôn Chúc Mừng Năm Mới. Văn phòng đổi ngay; Sảnh đổi khi mở lại app.'),
+      field('Trang trí lễ hội: Giáng sinh, Tết (Văn phòng + Sảnh)', tet, 'Giáng sinh: cây thông, dây đèn, quà, người tuyết, tuyết rơi. Tết: mai, đào, cúc, đèn lồng, câu đối, băng rôn Chúc Mừng Năm Mới. Văn phòng đổi ngay; Sảnh đổi khi mở lại app.'),
       el('div', { class: 'field row' }, pcOn, el('label', { for: 'chkPc', text: 'Cho AI trong tab Chat điều khiển chuột & bàn phím (luôn hỏi bạn cho phép trước)' })),
       el('div', { class: 'field row' }, pcMin, el('label', { for: 'chkPcMin', text: 'Thu nhỏ Văn Phòng AI khi AI đang điều khiển máy' })),
       upd ? el('div', { class: 'section-title', text: 'Cập nhật' }) : null, upd ? upd.node : null,
@@ -1308,6 +1314,7 @@
   // ---------------- khởi động ----------------
   async function init() {
     hydrateIcons();
+    { const h = $('#btnHelp .ic'); if (h) h.replaceWith(simiBot('tb')); } // nút Trợ lý: robot SIMI
     applyTheme();
     { const b = document.querySelector('.topbar .brand'); if (b) b.title = 'Văn Phòng AI · Tạo bởi LTN · © 2026 LTN'; }
     const r = await window.vp.getConfig();
@@ -1347,7 +1354,7 @@
     window.addEventListener('focus', () => { if (!S.accLoading && Date.now() - (S.accAt || 0) > 20000) { S.accAt = Date.now(); refreshAccounts(); } });
     if (!store.get('vp.welcomed', 0)) setTimeout(openWelcome, 400);
     // tiện ích dùng chung cho tab Chat (chat.js)
-    window.VP = { el, $, icon, toast, avatar, store, S, sfx, cleanErr, agentById, connected, openAccounts, refreshAccounts, openModal, closeModal, openModelPrefs };
+    window.VP = { el, $, icon, simiBot, toast, avatar, store, S, sfx, cleanErr, agentById, connected, openAccounts, refreshAccounts, openModal, closeModal, openModelPrefs };
     if (window.VPUpdate) window.VPUpdate.init(window.VP).catch((e) => console.warn('cập nhật', e));
     if (window.VPChat) window.VPChat.init(window.VP).then(() => { if (window.VPBrowser) window.VPBrowser.init(window.VP); }).then(() => { if (window.VPAdmin) window.VPAdmin.init(window.VP); }).then(() => window.VPLobby && window.VPLobby.init(window.VP)).catch((e) => console.warn('chat/sảnh', e));
   }

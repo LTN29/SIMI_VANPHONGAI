@@ -725,6 +725,14 @@ function registerIpc() {
   handle('shell:openOutput', () => shell.openPath(outputDir()));
   handle('shell:openFile', (p) => { if (!isResultFile(p)) throw new Error('Không được phép'); return shell.openPath(p); });
   handle('shell:showFile', (p) => { if (isResultFile(p)) shell.showItemInFolder(p); });
+  // SIMI cho Chrome: bộ cài SIMI đặt ở CODEX_HOME/browser-extension; trả đường dẫn để chép, hoặc mở trang hướng dẫn có hình
+  handle('shell:chromeExt', async (what) => {
+    const dir = path.join(process.env.CODEX_HOME || path.join(require('os').homedir(), '.codex'), 'browser-extension');
+    const exists = fs.existsSync(path.join(dir, 'manifest.json'));
+    const guide = path.join(dir, 'huong-dan.html');
+    if (what === 'guide' && exists && fs.existsSync(guide)) await shell.openPath(guide);
+    return { path: dir, exists };
+  });
   handle('shell:openUrl', (url) => { if (/^https:\/\/[a-z0-9.-]+\//i.test(url)) shell.openExternal(url); });
   handle('dialog:chooseDir', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
@@ -789,12 +797,26 @@ function youtubeReferer() {
   });
 }
 
+// 🎭 Playwright cho mọi máy: chưa có (bộ cài SIMI chưa ghi, chưa thêm trong 🔌 Kết nối) mà máy có Node.js → tự thêm 1 lần
+function autoAddPlaywright() {
+  try {
+    const cfg = store.getConfig();
+    if (cfg.playwrightAuto) return;
+    const node = require('child_process').spawnSync('node', ['--version'], { timeout: 5000, windowsHide: true, shell: process.platform === 'win32' }).status === 0;
+    const next = connectors.autoPlaywright(cfg.connectors || [], { installer: !!simi.readCodexConfig().playwrightServer, node });
+    if (next) cfg.connectors = next;
+    cfg.playwrightAuto = true; // chỉ 1 lần: người dùng gỡ Playwright thì không tự thêm lại
+    store.saveConfig(cfg);
+  } catch { /* không thêm được: bỏ qua, người dùng vẫn tự thêm ở 🔌 Kết nối */ }
+}
+
 app.whenReady().then(() => {
   // bảng "Giới thiệu" (menu app trên macOS, Linux): tác giả LTN
   app.setAboutPanelOptions({ applicationName: 'Văn Phòng AI', applicationVersion: appVersion(), version: '', copyright: '© 2026 LTN', credits: 'Tạo bởi LTN', authors: ['LTN'] });
   store = new Store(app.getPath('userData'), safeStorage);
   refreshPath();
   simi.refreshEnv();
+  autoAddPlaywright();
   codexServer = new CodexAppServer(() => simi.chatCodexCmd(store.getConfig().cli.codex.cmd || 'codex', store.getConfig().chatEngine || 'auto'), {
     // file danh sách model thiếu trường bản Codex trên máy đòi → Codex không mở được, mọi đoạn chat báo lỗi: tự bổ sung trước khi mở
     preflight: () => { const r = simi.repairCatalog(); if (r.fixed) emit({ type: 'log', level: 'info', text: `Đã tự sửa danh sách model của Codex (${r.fixed} model thiếu trường)` }); },

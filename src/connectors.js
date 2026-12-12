@@ -19,6 +19,18 @@ const PRESETS = {
     help: 'https://github.com/microsoft/playwright-mcp',
     extraHint: 'Tuỳ chọn, ví dụ: --headless (chạy ẩn) · --isolated (không lưu đăng nhập) · --browser msedge · --caps pdf,vision',
   },
+  // Playwright nối vào Chrome THẬT của người dùng (tab đang mở, đã đăng nhập) qua extension chính thức của Microsoft
+  // "Playwright MCP Bridge" (Chrome Web Store). Token của extension (tuỳ chọn) → không phải bấm duyệt mỗi lần kết nối.
+  playwright_chrome: {
+    name: 'Playwright · Chrome thật', icon: '🎭', kind: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest', '--extension'],
+    tokenOptional: true, tokenEnvFixed: 'PLAYWRIGHT_MCP_EXTENSION_TOKEN',
+    desc: 'AI dùng Playwright điều khiển ngay các tab Chrome anh đang mở và đã đăng nhập (Shopee Seller, Canva, Facebook, trang quản trị…). Cần cài extension Playwright MCP Bridge của Microsoft (Chrome Web Store, bấm 1 nút).',
+    help: 'https://chromewebstore.google.com/detail/playwright-mcp-bridge/mmlmfjhmonkocbjadbfplnigmagldckm',
+    tokenLabel: 'Mã kết nối của Playwright MCP Bridge (tuỳ chọn)',
+    tokenHint: 'Bấm biểu tượng Playwright MCP Bridge trên Chrome → chép mã PLAYWRIGHT_MCP_EXTENSION_TOKEN dán vào đây để AI kết nối không cần anh bấm duyệt. Để trống thì mỗi lần kết nối Chrome sẽ hỏi chọn tab.',
+    tokenHelp: 'https://chromewebstore.google.com/detail/playwright-mcp-bridge/mmlmfjhmonkocbjadbfplnigmagldckm',
+    tokenHelpLabel: 'Cài extension ↗',
+  },
   // https://github.com/jo-inc/camofox-browser – chạy trên máy bằng npx, không cần token; cần server Camofox (mặc định localhost:9377)
   // Dùng khi Playwright bị chặn bởi Cloudflare / kiểm tra bot. Server xa thì đặt biến môi trường CAMOFOX_BASE_URL + CAMOFOX_ACCESS_KEY.
   camofox: {
@@ -78,7 +90,7 @@ function normalize(c, existing = []) {
     out.extra = extraArgs(c.extra).join(' ');
     out.command = base.command;
     out.args = [...base.args, ...(out.extra ? out.extra.split(' ') : [])];
-    out.tokenEnv = '';
+    out.tokenEnv = base.tokenEnvFixed || '';
   } else {
     const command = String(c.command || '').trim();
     if (!command) throw new Error('Chưa nhập lệnh chạy MCP (ví dụ: npx)');
@@ -90,6 +102,15 @@ function normalize(c, existing = []) {
 }
 
 const secretKey = (id) => 'conn.' + id;
+// MCP chạy bằng npx: lần đầu phải tải gói về máy
+const SLOW_START = new Set(['playwright', 'playwright_chrome', 'camofox']);
+
+// Playwright cho mọi máy: chưa có kết nối Playwright, bộ cài SIMI chưa ghi [mcp_servers.playwright], máy có Node.js
+// → trả về danh sách kết nối có thêm Playwright (bật sẵn). Chỉ chạy 1 lần (cờ cfg.playwrightAuto): người dùng gỡ thì không thêm lại.
+function autoPlaywright(list = [], { installer = false, node = false } = {}) {
+  if (installer || !node || list.some((c) => c && c.preset === 'playwright')) return null;
+  return [...list, normalize({ preset: 'playwright', enabled: true }, list)];
+}
 
 // cấu hình cho Codex (truyền theo từng phiên, không ghi vào config.toml của người dùng)
 function codexConfig(list = [], getSecret = () => '') {
@@ -107,7 +128,7 @@ function codexConfig(list = [], getSecret = () => '') {
       out[`${p}.args`] = run.args;
       if (token && c.tokenEnv) out[`${p}.env`] = { [c.tokenEnv]: token };
     }
-    out[`${p}.startup_timeout_sec`] = (c.preset === 'playwright' || c.preset === 'camofox') ? 120 : 30; // lần đầu npx còn phải tải gói về
+    out[`${p}.startup_timeout_sec`] = SLOW_START.has(c.preset) ? 120 : 30; // lần đầu npx còn phải tải gói về
     out[`${p}.tool_timeout_sec`] = 120;
     if (c.autoApprove) out[`${p}.default_tools_approval_mode`] = 'approve';
   }
@@ -121,7 +142,7 @@ async function test(c, token = '') {
     : { ...runSpec(c), env: token && c.tokenEnv ? { [c.tokenEnv]: token } : {} };
   const client = McpClient.create(c.id, s);
   try {
-    const tools = await client.init((c.preset === 'playwright' || c.preset === 'camofox') ? 150000 : 20000);
+    const tools = await client.init(SLOW_START.has(c.preset) ? 150000 : 20000);
     return { ok: true, tools: tools.length, names: tools.slice(0, 12).map((t) => t.name) };
   } catch (e) {
     const msg = String(e.message || e);
@@ -129,4 +150,4 @@ async function test(c, token = '') {
   } finally { client.close(); }
 }
 
-module.exports = { PRESETS, normalize, codexConfig, test, secretKey, RESERVED, runSpec };
+module.exports = { PRESETS, normalize, codexConfig, test, secretKey, RESERVED, runSpec, autoPlaywright };
