@@ -1349,7 +1349,8 @@ class ChatEngine {
         const extModel = parseModel(t.model); // "codex-cli::<model>" = tài khoản ChatGPT riêng (provider openai của Codex)
         const set = simi.chatSettings({ model: extModel ? extModel.model : t.model, effort: t.effort, sandbox: t.sandbox, compactTokens: this.getConfig().chatCompactTokens });
         if (extModel) set.modelProvider = 'openai';
-        const gen = await srv.start();
+        let gen = await srv.start();
+        let ask = prompt; // phiên cũ mở không được → đổi sang phiên mới kèm lịch sử
         const cu = await this.computerUse();
         try { fs.mkdirSync(SCRATCH, { recursive: true }); } catch { /* bỏ qua */ }
         const guide = CHAT_GUIDE + (playwrightOn(this.getConfig()) ? '\n' + PLAYWRIGHT_GUIDE : '') + (camofoxOn(this.getConfig()) ? '\n' + CAMOFOX_GUIDE : '') + (/claude|opus|sonnet|haiku/i.test(set.model || '') ? '\n' + CLAUDE_DESIGN : '') + '\n' + docGuide(vietFonts()) + '\n' + computerGuide({ native: !!(cu && cu.native), enabled: this.getConfig().computerControl !== false });
@@ -1368,8 +1369,25 @@ class ChatEngine {
             if (srv.gen === gen) srv.loaded.add(t.codexThread);
           } catch (e) {
             if (/active writer/i.test(e.message)) throw new Error('Đoạn chat này đang mở và chạy trong ChatGPT Work. Chờ bên đó trả lời xong (hoặc đóng đoạn chat bên đó) rồi gửi lại.');
-            if (!/not found|no rollout|no such|unknown thread|does not exist|không tìm thấy/i.test(e.message)) throw e;
-            t.codexThread = null; // phiên Codex cũ đã bị xóa → bắt đầu phiên mới, giữ nguyên lịch sử hiển thị
+            let gone = /not found|no rollout|no such|unknown thread|does not exist|không tìm thấy/i.test(e.message);
+            let reopened = false;
+            if (!gone && /không phản hồi/.test(e.message)) {
+              // Codex kẹt khi mở lại phiên cũ (vừa khởi động bị treo, file lịch sử quá lớn / hỏng, máy chậm…):
+              // không có lượt nào khác đang chạy → khởi động lại Codex, mở lại 1 lần; vẫn kẹt → mở phiên mới kèm lịch sử đã hiện
+              let ok = false;
+              if (srv.active <= 1 && !run.stopped) {
+                srv.stop();
+                gen = await srv.start();
+                try {
+                  await srv.request('thread/resume', { ...threadOpts, threadId: t.codexThread, excludeTurns: true }, 30000);
+                  if (srv.gen === gen) srv.loaded.add(t.codexThread);
+                  ok = true; reopened = true;
+                } catch (e2) { if (/active writer/i.test(e2.message)) throw new Error('Đoạn chat này đang mở và chạy trong ChatGPT Work. Chờ bên đó trả lời xong (hoặc đóng đoạn chat bên đó) rồi gửi lại.'); }
+              }
+              if (!ok) { this.store.hide(t.codexThread); gone = true; ask = withTranscript(t, base); }
+            }
+            if (!gone && !reopened) throw e;
+            if (gone) t.codexThread = null; // phiên Codex cũ đã bị xóa / không mở được → phiên mới, giữ nguyên lịch sử hiển thị
           }
         }
         if (!t.codexThread) {
@@ -1381,7 +1399,7 @@ class ChatEngine {
         }
         run.codexId = t.codexThread;
         if (run.stopped) return finish(STOPPED);
-        const input = [{ type: 'text', text: prompt, text_elements: [] }, ...atts.filter((a) => a.image).map((a) => ({ type: 'localImage', path: shrinkImage(a.path) })),
+        const input = [{ type: 'text', text: ask, text_elements: [] }, ...atts.filter((a) => a.image).map((a) => ({ type: 'localImage', path: shrinkImage(a.path) })),
           ...ments.filter((m) => m.kind === 'plugin').map((m) => ({ type: 'mention', name: m.name, path: `plugin://${m.id}` }))];
         noteChatModel(set.model);
         const r = await req('turn/start', { threadId: t.codexThread, input, cwd: dir, model: set.model, effort: set.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
