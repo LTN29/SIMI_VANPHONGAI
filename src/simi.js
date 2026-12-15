@@ -243,6 +243,17 @@ async function status(codexCmd = 'codex') {
     const { out, err } = await runProcess(codexCmd, ['--version'], '', { timeoutMs: 20000 });
     codex = { installed: true, version: firstLine(out || err).slice(0, 60) };
   } catch (e) { codex.error = firstLine(e.message); }
+  // Codex CLI hỏng / chưa có trên PATH / máy bận quá 20 giây, nhưng máy có app Codex → dùng Codex của app
+  // (trước đây báo "chưa cài" và mở hộp nhập key team dù key và cấu hình Gateway vẫn còn nguyên)
+  if (!codex.installed) {
+    const d = desktopCodex();
+    if (d && d !== codexCmd) {
+      try {
+        const { out, err } = await runProcess(d, ['--version'], '', { timeoutMs: 30000 });
+        codex = { installed: true, version: firstLine(out || err).slice(0, 60), via: 'desktop', cliError: codex.error };
+      } catch { /* giữ lỗi của CLI */ }
+    }
+  }
   const skills = listSkills();
   return {
     codex,
@@ -358,7 +369,9 @@ function findInDir(dir, name, depth) {
   return '';
 }
 function desktopCodex() {
-  if (desktopCache && Date.now() - desktopCache.t < 10 * 60 * 1000) return desktopCache.path;
+  // nhớ 10 phút cho đỡ dò lại – nhưng app Codex / ChatGPT bản Store tự cập nhật là đổi thư mục: file đã nhớ không còn thì dò lại ngay
+  // (trước đây dùng đường dẫn cũ → "Không tìm thấy Codex" → app tự mở hộp Cài đặt SIMI, nhân viên tưởng mất key team)
+  if (desktopCache && Date.now() - desktopCache.t < 10 * 60 * 1000 && (!desktopCache.path || fs.existsSync(desktopCache.path))) return desktopCache.path;
   let found = '';
   try {
     if (process.platform === 'darwin') {
