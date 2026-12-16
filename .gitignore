@@ -13,3 +13,5 @@ _vp_tmp/
 .vscode/
 *.log
 .env
+# ảnh / file AI tạo khi chat với thư mục làm việc là repo này
+/outputs/

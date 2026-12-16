@@ -72,6 +72,7 @@ const CHAT_GUIDE = [
   'Ưu tiên tốc độ: việc chỉ cần chữ (dịch, tóm tắt, viết lại, soạn thảo, giải thích, trả lời câu hỏi) thì trả lời thẳng ngay trong chat ở 1 lượt – không mở skill, không chạy lệnh, không tìm file, không tạo file trừ khi người dùng yêu cầu file. Ảnh và PDF đính kèm: đọc trực tiếp, không chạy OCR bằng script.',
   'Tìm web, đọc trang công khai, tạo / sửa ảnh, chép lời file ghi âm / video: gọi thẳng công cụ MCP simi_browser web_search / web_fetch / image_generate / audio_transcribe (mỗi việc 1 lần gọi, chạy ngoài sandbox) thay cho tự chạy khối lệnh trong skill hay tự viết code; chỉ dùng khối lệnh khi phiên không có các công cụ này.',
   'Tạo ảnh: image_generate tự chọn model ảnh theo model chat người dùng đang chọn (GPT → gpt-image, Gemini → Gemini). Muse (công cụ muse_image, skill muse-tao-anh) CHỈ dùng khi người dùng chọn skill Muse hoặc ghi đích danh chữ "Muse"; image_generate lỗi thì báo người dùng, không tự chuyển sang Muse.',
+  'image_generate: sửa ảnh đổi màu sản phẩm / thay nền / tách nền → task recolor / background / remove_background kèm source_path (prompt chỉ cần tả phần đổi); chữ, logo phải giữ nguyên hoặc phải in đúng → keep_text. Kết quả có check = công cụ đã tự kiểm tra chữ / logo / bố cục: KHÔNG mở lại ảnh để xem, báo check.notes trong 1 câu; check.ok=false thì nói chỗ chưa đạt và hỏi có làm lại không. Bản nháp xem nhanh → tier preview; bản in / đăng chính thức → tier final; người dùng xin nhiều phương án → variants.',
   'Tạo file Word / Excel / PDF / CSV / HTML từ nội dung bạn soạn (báo cáo, hợp đồng, công văn, bảng tính, danh sách…): gọi vp_browser document_create (viết nội dung Markdown: # tiêu đề, bảng | cột | cột |; đuôi path quyết định định dạng) – chạy trong app, không cần Python, tiếng Việt chuẩn. KHÔNG tự viết script python-docx / openpyxl / reportlab / zipfile / PowerShell để tạo file mới, không kiểm tra Python trước. Chỉ dùng script khi phải sửa file có sẵn giữ nguyên định dạng, hoặc cần công thức / mẫu Excel riêng.',
   'Link Excel / Word / PowerPoint / PDF trên SharePoint, OneDrive, Google Sheets / Docs / Slides: gọi ngay vp_browser browser_doc {url} – 1 lần gọi là mở trang ở trình duyệt cạnh khung chat cho người dùng thấy và trả luôn toàn bộ nội dung file; đọc xong trả lời thẳng. Không cuộn / bấm đọc từng ô trên trang, không tự bấm Tải xuống, không dùng web_fetch hay lệnh tải (link cần phiên đăng nhập của trình duyệt cạnh chat). Công cụ báo cần đăng nhập thì nhờ người dùng đăng nhập ở trình duyệt cạnh chat rồi gọi lại.',
   'Chỉnh ảnh có sẵn mà phải giữ đúng chi tiết (làm nét, chỉnh sáng / màu, cắt, xoay, xoá / viết lại chữ, logo bị mờ, che vùng, chèn logo): dùng simi_browser image_retouch (vài giây, chạy trên máy), không dùng model tạo ảnh (vẽ lại cả ảnh, chậm, sai chi tiết) và không tự viết script Python.',
@@ -458,6 +459,37 @@ function shrinkImage(file) {
   } catch { return file; }
 }
 // báo cho công cụ tạo ảnh (image_generate) biết model chat người dùng ĐANG chọn → ảnh đi theo đúng hãng (GPT / Gemini…)
+// 🖼️ yêu cầu ảnh rõ ràng (tạo / sửa ảnh): model chỉ cần gọi image_generate với prompt tốt → lượt đó suy nghĩ "low"
+// khi người dùng chưa tự chọn mức suy nghĩ, mức mặc định của model cao hơn low và model có mức low (danh sách model).
+// turn/start của Codex giữ mức suy nghĩ cho các lượt sau → lượt kế tiếp không phải việc ảnh thì đặt lại mức mặc định.
+const IMAGE_ASK = /(tạo|vẽ|thiết kế|làm|xuất|sửa|chỉnh|đổi màu|đổi nền|thay nền|xo[aá] nền|tách nền|xo[aá] chữ|làm nét|phục chế|retouch|outpaint)[^\n.?!]{0,60}(ảnh|hình|banner|poster|logo|thumbnail|bìa|avatar|sticker)/i;
+const IMAGE_EDIT_ASK = /(đổi màu|đổi nền|thay nền|xo[aá] nền|tách nền|xo[aá] chữ|làm nét|retouch|^\s*(sửa|chỉnh))/i;
+const NOT_IMAGE_ASK = /(báo cáo|bảng tính|excel|word|slide|thuyết trình|kế hoạch|phân tích|nghiên cứu|so sánh|hợp đồng|code|website|trang web|video|phim)/i;
+function isImageAsk(text, atts = []) {
+  const s = String(text || '').trim();
+  if (!s || s.length > 400 || NOT_IMAGE_ASK.test(s)) return false;
+  return IMAGE_ASK.test(s) || (atts.some((a) => a && a.image) && IMAGE_EDIT_ASK.test(s));
+}
+const EFFORT_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+function modelEffort(model) {
+  const cfg = simi.readCodexConfig();
+  let entry = null;
+  try {
+    const file = cfg.catalogPath || path.join(process.env.CODEX_HOME || path.join(require('os').homedir(), '.codex'), 'ltn-model-catalog.json');
+    const cat = JSON.parse(fs.readFileSync(file, 'utf8'));
+    entry = (Array.isArray(cat) ? cat : (cat && cat.models) || []).find((x) => x && x.slug === model) || null;
+  } catch { entry = null; }
+  const levels = entry && Array.isArray(entry.supported_reasoning_levels) ? entry.supported_reasoning_levels.map((l) => (l && l.effort) || l) : [];
+  return { def: cfg.effort || (entry && entry.default_reasoning_level) || '', levels };
+}
+function turnEffort(t, chosen, model, text, atts) {
+  if (chosen) return { effort: chosen, light: false };
+  const { def, levels } = modelEffort(model);
+  if (isImageAsk(text, atts) && levels.includes('low') && EFFORT_RANK.indexOf(def) > EFFORT_RANK.indexOf('low')) return { effort: 'low', light: true };
+  if (t.lightEffort) return { effort: def || null, light: false };
+  return { effort: null, light: false };
+}
+
 function noteChatModel(model) {
   if (!model) return;
   try {
@@ -1525,7 +1557,9 @@ class ChatEngine {
         const input = [{ type: 'text', text: ask, text_elements: [] }, ...atts.filter((a) => a.image).map((a) => ({ type: 'localImage', path: shrinkImage(a.path) })),
           ...ments.filter((m) => m.kind === 'plugin').map((m) => ({ type: 'mention', name: m.name, path: `plugin://${m.id}` }))];
         noteChatModel(set.model);
-        const r = await req('turn/start', { threadId: t.codexThread, input, cwd: dir, model: set.model, effort: set.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
+        const te = turnEffort(t, set.effort, set.model, text, atts);
+        const r = await req('turn/start', { threadId: t.codexThread, input, cwd: dir, model: set.model, effort: te.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
+        if (!!t.lightEffort !== te.light) { t.lightEffort = te.light; this.store.save(t); }
         run.turnId = r.turn && r.turn.id;
         if (run.stopped && run.turnId) srv.request('turn/interrupt', { threadId: run.codexId, turnId: run.turnId }).catch(() => finish(STOPPED));
       })().catch((e) => finish(/Không tìm thấy Codex|ENOENT/.test(e.message) ? NO_CODEX : e.message));
@@ -2052,4 +2086,4 @@ class ChatEngine {
   }
 }
 
-module.exports = { cmdProgram, askKey, docGuide, isScratch, collectFiles, stepFromItem, parseModel, fastRequest, fastEligible, shrinkImage, firstByteWait, SCRATCH, CHAT_GUIDE, FOCUS_RULE, PLAYWRIGHT_GUIDE, playwrightOn, CAMOFOX_GUIDE, camofoxOn, ChatEngine };
+module.exports = { isImageAsk, turnEffort, cmdProgram, askKey, docGuide, isScratch, collectFiles, stepFromItem, parseModel, fastRequest, fastEligible, shrinkImage, firstByteWait, SCRATCH, CHAT_GUIDE, FOCUS_RULE, PLAYWRIGHT_GUIDE, playwrightOn, CAMOFOX_GUIDE, camofoxOn, ChatEngine };
