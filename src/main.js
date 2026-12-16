@@ -703,6 +703,8 @@ function registerIpc() {
   });
   handle('chat:openFile', (p) => { if (!canOpenChatFile(p)) throw new Error('Không được phép'); return shell.openPath(p); });
   handle('chat:showFile', (p) => { if (canOpenChatFile(p)) shell.showItemInFolder(p); });
+  handle('chat:warm', () => (chat ? chat.warm() : false));
+  handle('chat:openTurnsLog', () => { const f = chat.store.turnLogPath(); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); return shell.openPath(f); });
   // chỉ mở thư mục dự án đã lưu hoặc thư mục của một đoạn chat có trong app
   handle('chat:openDir', (d) => {
     const known = d && ((store.getConfig().chatProjects || []).some((pr) => pr.dir === d) || chat.store.list().some((t) => t.project === d));
@@ -911,7 +913,7 @@ app.whenReady().then(() => {
   youtubeReferer();
   createWindow();
   setTimeout(() => sched.start(), 8000); // để Codex / Gateway kịp sẵn sàng, rồi chạy bù lượt lỡ
-  chromeLink = new ChromeLink({ onChat: (c) => chat.importChrome(c), log: (t) => console.warn(t) });
+  chromeLink = new ChromeLink({ onChat: (c) => chat.importChrome(c), onProjects: () => chat.knownProjects(), log: (t) => console.warn(t) });
   chromeLink.listen().then(() => {
     // thư mục extension được tạo sau khi mở app (cài SIMI, cập nhật) → kiểm tra lại định kỳ, thiếu file thì ghi
     setInterval(() => { try { if (!fs.existsSync(chromeLink.linkFile())) chromeLink.writeLink(); } catch { /* phụ */ } }, 5 * 60 * 1000).unref();

@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld('vp', {
     thumb: (p) => ipcRenderer.invoke('chat:thumb', p),
     openFile: (p) => ipcRenderer.invoke('chat:openFile', p),
     showFile: (p) => ipcRenderer.invoke('chat:showFile', p),
+    openTurnsLog: () => ipcRenderer.invoke('chat:openTurnsLog'),
+    warm: () => ipcRenderer.invoke('chat:warm'),
     openDir: (d) => ipcRenderer.invoke('chat:openDir', d),
     pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   },

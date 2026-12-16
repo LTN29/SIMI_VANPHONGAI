@@ -341,6 +341,7 @@ function codexArgs({ model, effort, sandbox, viaGateway = true }) {
 // mỗi lần đọc trang vài nghìn token) chạm ngưỡng sau 6–8 bước → Codex dừng giữa chừng để tóm, quên chi tiết trang rồi đọc lại
 // → việc 200 giây thành 600 giây. 150k: đoạn chat dài vẫn được tóm (câu hỏi đơn giản đã đi ⚡ + 🧠 Ghi nhớ gọn),
 // còn việc nhiều bước hiếm khi bị cắt ngang. Cấu hình chatCompactTokens (0 = theo Gateway).
+// (Giữa các lượt app mở phiên gọn từ 40k – chat.js ROLL_TOKENS; ngưỡng này chỉ cho việc nhiều bước trong 1 lượt.)
 const CHAT_COMPACT_TOKENS = 150000;
 function chatSettings({ model, effort, sandbox, compactTokens }) {
   const sb = ['read-only', 'workspace-write', 'danger-full-access'].includes(sandbox) ? sandbox : 'workspace-write';

@@ -190,6 +190,21 @@ class ChatStore {
     } catch { /* không có thư mục sao lưu */ }
     return null;
   }
+  // 📊 nhật ký mỗi lượt trả lời (1 dòng JSON): số request gọi model, token, thời gian – để xem lượt nào tốn / chậm
+  turnLog(t, msg) {
+    try {
+      const f = path.join(this.dir, '_turns.log');
+      try { if (fs.statSync(f).size > 2 * 1024 * 1024) fs.renameSync(f, f + '.1'); } catch { /* chưa có */ }
+      const steps = (msg.blocks || []).filter((b) => b.kind === 'step').length;
+      fs.appendFileSync(f, JSON.stringify({
+        at: new Date().toISOString(), chat: t.id, title: String(t.title || '').slice(0, 80), model: msg.model || t.model || '',
+        status: msg.status, fast: !!msg.fast, requests: msg.requests || 0, steps, seconds: Math.round((msg.ms || 0) / 100) / 10,
+        tokensIn: msg.tokensIn || 0, tokensCached: msg.tokensCached || 0, tokensOut: msg.tokensOut || 0,
+        lastRequestTokens: (msg.usage && msg.usage.inputTokens) || 0,
+      }) + '\n');
+    } catch { /* phụ */ }
+  }
+  turnLogPath() { return path.join(this.dir, '_turns.log'); }
   // nhật ký các việc có thể làm mất tin (rút ngắn lịch sử, file hỏng, xoá) – để truy nguyên nhân khi người dùng báo mất chat
   log(ev) {
     try {
@@ -222,6 +237,7 @@ class ChatStore {
       }
     }
     this.counts.set(t.id, n);
+    if (this.listCache) this.listCache.delete(t.id + '.json'); // ghi trong cùng 1 tích đồng hồ file vẫn được đọc lại
     return t;
   }
   // bản sao trước khi đổi lịch sử (giữ 5 bản gần nhất / đoạn chat) – để còn đường khôi phục.
@@ -270,16 +286,27 @@ class ChatStore {
     this.counts.delete(id);
     return this.save(t, { why: 'restore' });
   }
+  // danh sách đoạn chat: nhớ theo giờ sửa + cỡ file – đoạn chat rất dài (vài MB) không phải đọc + parse lại mỗi lần làm mới danh sách
   list() {
     const out = [];
+    this.listCache = this.listCache || new Map();
+    const seen = new Set();
     for (const f of fs.readdirSync(this.dir)) {
       if (!f.endsWith('.json')) continue;
       try {
-        let t; try { t = JSON.parse(fs.readFileSync(path.join(this.dir, f), 'utf8')); } catch { t = this.get(f.slice(0, -5)); } // hỏng → lấy bản sao
+        const full = path.join(this.dir, f);
+        let st = null; try { st = fs.statSync(full); } catch { continue; }
+        const hit = this.listCache.get(f);
+        seen.add(f);
+        if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) { out.push(hit.item); continue; }
+        let t; try { t = JSON.parse(fs.readFileSync(full, 'utf8')); } catch { t = this.get(f.slice(0, -5)); } // hỏng → lấy bản sao
         if (!t) continue;
-        out.push({ id: t.id, title: t.title, project: t.project, cwd: t.cwd || '', agentId: t.agentId || null, model: t.model, updatedAt: t.updatedAt, pinned: !!t.pinned, archived: !!t.archived, n: (t.messages || []).length, codexThread: t.codexThread || null, origin: t.origin || 'app' });
+        const item = { id: t.id, title: /^# Files mentioned by the user/.test(t.title || '') ? (titleFrom(cleanUserText(((t.messages || []).find((m) => m.role === 'user') || {}).text || '')) || t.title) : t.title, project: t.project, cwd: t.cwd || '', agentId: t.agentId || null, model: t.model, updatedAt: t.updatedAt, pinned: !!t.pinned, archived: !!t.archived, n: (t.messages || []).length, codexThread: t.codexThread || null, origin: t.origin || 'app', ...(t.chromeId ? { chromeId: t.chromeId } : {}) };
+        this.listCache.set(f, { mtime: st.mtimeMs, size: st.size, item });
+        out.push(item);
       } catch { /* bỏ file hỏng */ }
     }
+    for (const k of this.listCache.keys()) if (!seen.has(k)) this.listCache.delete(k);
     return out.sort((a, b) => (b.pinned - a.pinned) || b.updatedAt - a.updatedAt);
   }
   remove(id) {
@@ -464,8 +491,14 @@ const intentText = (text) => {
 
 // đủ điều kiện trả lời nhanh – tự quyết định, user không phải chỉnh gì: không gọi skill / @công cụ, chỉ đính kèm ảnh,
 // không phải việc rõ ràng cần công cụ, không phải câu nối tiếp một việc đang làm bằng công cụ
+// câu nhẹ: chào hỏi, cảm ơn, xác nhận ngắn, hỏi ngắn không kèm việc cần làm
+const LIGHT_TEXT = /^(alo+|al[oô]|hi+|hello|hey|chào( em| anh| chị| bạn| simi)?|xin chào|cảm ơn( em| nhé| nha)?|thanks?( you)?|thank you|ok(e|ay)?( em)?|oke( nhé)?|được rồi|tốt( lắm)?|tuyệt( vời)?|good|great|ừ|ừm|uh|dạ|vâng|bạn là ai|em là ai|em khỏe không|bạn khỏe không|có đó không|có ở đó không)[\s!.?~😊🙏👍]*$/i;
+const isLight = (text) => text.length <= 60 && !/\n/.test(text) && LIGHT_TEXT.test(text.trim());
+
 function fastEligible(t, text, atts, ments) {
-  if (t.origin === 'codex') return false; // đoạn chat mở từ ChatGPT Work: luôn ghi vào cùng phiên Codex để hai bên khớp nhau
+  // đoạn chat mở từ ChatGPT Work: luôn ghi vào cùng phiên Codex để hai bên khớp nhau – trừ câu nhẹ (chào, cảm ơn…),
+  // câu đó trả lời nhanh, không cần dựng Codex; lượt Codex sau vẫn được kèm trao đổi này (withFastHistory)
+  if (t.origin === 'codex' && !(isLight(text) && !atts.length && !ments.length)) return false;
   if (ments.length || SKILL_CALL.test(text) || text.length > 20000) return false;
   if (TOOL_INTENT.test(intentText(text)) || toolFollowUp(t, text)) return false;
   if (atts.some((a) => !FAST_FILE_OK.test(a.path))) return false;
@@ -488,6 +521,21 @@ const MEMO_KEEP = 8;            // số tin gần nhất luôn gửi nguyên vă
 const MEMO_MIN_CHARS = 6000;    // phần cũ chưa tóm đủ dài mới tóm
 const MEMO_MIN_MSGS = 6;
 const MEMO_CHUNK_CHARS = 60000; // mỗi lần tóm tối đa chừng này chữ hội thoại
+// phiên Codex lớn hơn chừng này (mỗi bước) → lượt sau mở phiên gọn (Ghi nhớ + vài tin gần nhất ≈ 15–25 nghìn token).
+// 12/2026: 80k → 40k – mục tiêu mỗi bước dưới ~35 nghìn token; Gateway đã bỏ bớt công cụ nên phần cố định chỉ còn ~10–15 nghìn.
+const ROLL_TOKENS = 40000;
+const PROJECT_CTX_CHARS = 7000;  // bối cảnh dự án kèm theo lượt đầu của đoạn chat mới
+const PROJECT_SUMMARY_GAP_MS = 2 * 60 * 1000; // tóm tắt dự án cập nhật tối đa 2 phút / lần (trừ khi có nhiều nội dung mới)
+const PROJECT_GUIDE = [
+  'Bạn cập nhật TÓM TẮT SỐNG của một dự án. Đoạn chat MỚI trong dự án chỉ được đọc bản tóm tắt này (không đọc lại các đoạn cũ), nên phải đủ để làm tiếp đúng.',
+  'Gộp TÓM TẮT HIỆN CÓ với thông tin mới từ đoạn chat. Giữ đúng 5 mục, gạch đầu dòng ngắn:',
+  '## Mục tiêu – dự án / sản phẩm nhằm làm gì, cho ai.',
+  '## Quyết định đã chốt – giữ nguyên văn số liệu, tên, giá, quy tắc, câu chữ đã duyệt; quyết định mới thay quyết định cũ thì chỉ giữ bản mới.',
+  '## Trạng thái hiện tại – đã làm xong gì (kèm tên file / đường dẫn), đang ở bước nào.',
+  '## Việc đang chờ – việc người dùng dặn mà chắc chắn chưa làm; lỗi chưa xử lý xong.',
+  '## Tệp và đường dẫn quan trọng – đường dẫn đầy đủ.',
+  'Không bịa, bỏ chào hỏi và chi tiết vụn. Tiếng Việt, tối đa khoảng 600 từ. Chỉ trả về bản tóm tắt mới.',
+].join('\n');
 const memoOf = (t) => (t.memo && t.memo.text && t.memo.upTo >= 0 && t.memo.upTo <= t.messages.length ? t.memo : null);
 const memoBlock = (t) => { const m = memoOf(t); return m ? `GHI NHỚ CỦA ĐOẠN CHAT NÀY (${m.upTo ? `tóm gọn ${m.upTo} tin trước đó` : 'người dùng ghi sẵn'} – coi như bạn đã biết, dùng khi liên quan; việc trong đó đã xử lý, không tự làm lại):\n${m.text}` : ''; };
 // các tin chưa tóm, không gồm lượt đang chạy
@@ -499,12 +547,14 @@ const MEMO_GUIDE = [
   '- Yêu cầu về giọng văn, định dạng, độ dài, điều không được nói.',
   '- Việc ĐÃ LÀM XONG: ghi ngắn trong mục "Đã xong (không làm lại)" kèm tên file kết quả – để lượt sau không làm lại.',
   '- Mục "Còn dở" chỉ ghi việc người dùng dặn mà chắc chắn CHƯA làm; việc đã xong thì không bao giờ để ở đây.',
+  '- Đường dẫn đầy đủ của file / thư mục / trang web đã dùng hoặc đã tạo (giữ nguyên văn).',
+  '- Lỗi CHƯA xử lý xong (thông báo lỗi chính, đã thử gì) – lỗi đã sửa xong thì bỏ.',
   '- Sở thích của người dùng.',
   'Bỏ chào hỏi, câu thử, nội dung đã bị thay bằng bản mới. Không bịa. Viết tiếng Việt, gạch đầu dòng ngắn, chia mục, tối đa khoảng 1200 từ.',
   'Chỉ trả về nội dung ghi nhớ mới (đã gộp ghi nhớ cũ với phần hội thoại mới).',
 ].join('\n');
 
-function fastRequest(t, model, text, atts, persona) {
+function fastRequest(t, model, text, atts, persona, extra = '') {
   const input = []; let budget = 60000;
   const past = sinceMemo(t).slice(-24);
   for (const m of past.reverse()) {
@@ -523,7 +573,7 @@ function fastRequest(t, model, text, atts, persona) {
   const memo = memoBlock(t);
   // để "Mặc định" mà chỉ là câu ngắn, không kèm ảnh (viết lại, hỏi nhanh) → suy nghĩ mức thấp cho nhanh
   const effort = t.effort || (text.length < 600 && !atts.length ? 'low' : '');
-  return { model, instructions: FAST_GUIDE + (persona ? `\n\n${persona}` : '') + (memo ? `\n\n${memo}` : ''), input, stream: true, store: false, prompt_cache_key: `vp-fast-${t.id}`, ...(effort ? { reasoning: { effort } } : {}) };
+  return { model, instructions: FAST_GUIDE + (persona ? `\n\n${persona}` : '') + (memo ? `\n\n${memo}` : '') + (extra ? `\n\n${extra}` : ''), input, stream: true, store: false, prompt_cache_key: `vp-fast-${t.id}`, ...(effort ? { reasoning: { effort } } : {}) };
 }
 
 // trao đổi nhanh sau lượt Codex cuối cùng → kèm vào lời nhắn gửi Codex
@@ -581,6 +631,9 @@ const OUR_HINT = /\n\n\(Trả lời bằng tiếng Việt, trừ khi người d�
 function cleanUserText(text) {
   let t = String(text || '').replace(OUR_HINT, '').replace(/\n\n\(Người dùng (?:chọn|gọi) [^)]*\)\s*$/, '');
   if (/^Bạn là .+ trong Văn Phòng AI\./.test(t) && t.includes(PERSONA_SPLIT)) t = t.slice(t.indexOf(PERSONA_SPLIT) + PERSONA_SPLIT.length);
+  // ChatGPT Work gửi kèm file: "# Files mentioned by the user: … ## My request: <yêu cầu>" → chỉ giữ yêu cầu
+  const fm = t.match(/^# Files mentioned by the user:[\s\S]*?\n## My request(?: for Codex)?:\s*\n([\s\S]*)$/);
+  if (fm) t = fm[1];
   return t.replace(/\n\nTệp đính kèm \(đọc trực tiếp từ đường dẫn\):\n(- .+\n?)+$/, '').trim();
 }
 
@@ -1052,7 +1105,13 @@ class ChatEngine {
     const toMsg = (m) => (m.role === 'user'
       ? { role: 'user', text: m.text, attachments: [], ts: m.ts, chrome: true }
       : { role: 'assistant', model: c.model, agentId: null, blocks: m.text ? [{ kind: 'text', text: m.text }] : [], files: [], ts: m.ts, status: m.err && !m.text ? 'error' : 'done', chrome: true, ...(m.err ? { error: m.err } : {}) });
-    const mine = this.store.list().filter((x) => x.origin === 'chrome').map((x) => this.store.get(x.id)).filter((t) => t && t.chromeId === c.id);
+    const mine = this.store.list().filter((x) => x.origin === 'chrome' && x.chromeId === c.id).map((x) => this.store.get(x.id)).filter(Boolean);
+    // dự án người dùng chọn trên extension: chỉ nhận dự án app đang biết (không cho extension chỉ thư mục tuỳ ý)
+    let project = null;
+    if (typeof c.project === 'string') {
+      if (!c.project) project = '';
+      else { const p = this.knownProjects().find((x) => samePath(x.dir, c.project)); if (p) project = p.dir; }
+    }
     // tin nào là tin nào: theo giờ tạo (ts) – extension chỉ giữ 40 tin gần nhất nên không đếm theo vị trí
     const lastTs = mine.reduce((n, t) => Math.max(n, t.chromeLastTs || 0), 0);
     let t = mine.filter((x) => !x.archived && (x.messages || []).length <= (x.chromeN || 0)).sort((x, y) => (y.chromeFrom || 0) - (x.chromeFrom || 0))[0];
@@ -1074,6 +1133,7 @@ class ChatEngine {
     t.chromeLastTs = Math.max(t.chromeLastTs || 0, incoming[incoming.length - 1].ts);
     if (c.title && created) t.title = c.title + (mine.length ? ' (tiếp)' : '');
     if (c.url) t.chromeUrl = c.url;
+    if (project !== null) t.project = project;
     t.codexThread = null; t.carryHistory = true; // chat tiếp trong app: Codex mở phiên mới, kèm lịch sử ở trên
     this.store.save(t, { why: 'chrome' });
     this.emit({ type: 'chrome-chat', threadId: t.id, title: t.title, created });
@@ -1263,7 +1323,10 @@ class ChatEngine {
     }
     // trao đổi "trả lời nhanh" trước đó chưa có trong phiên Codex → kèm vào để AI không mất mạch
     const base = buildPrompt(t, hints.length ? `${text}\n\n(${hints.join(' ')})` : text, atts, needPersona ? persona : '');
-    const prompt = t.carryHistory && !t.codexThread ? withTranscript(t, base) : withFastHistory(t, base);
+    let prompt = t.carryHistory && !t.codexThread ? withTranscript(t, base) : withFastHistory(t, base);
+    // 📁 đoạn chat mới trong dự án: kèm tóm tắt các đoạn chat trước của dự án để AI nắm bối cảnh, khỏi hỏi lại
+    const pctx = !t.codexThread && t.messages.length <= 2 ? this.projectContext(t) : '';
+    if (pctx) prompt = `${pctx}\n\n---\n\n${prompt}`;
     if (needPersona) t.personaFor = t.agentId || null;
     simi.refreshEnv();
     const t0 = Date.now();
@@ -1298,18 +1361,22 @@ class ChatEngine {
       const run = { threadId: id, title: t.title, t, msg, codexId: null, turnId: null, stopped: false };
       const emitBlocks = (now) => {
         const go = () => { emitTimer = null; emit({ ev: 'blocks', blocks: msg.blocks }); if (Date.now() - lastSave > SAVE_EVERY_MS) { lastSave = Date.now(); this._safeSave(t); } };
-        if (now) { clearTimeout(emitTimer); go(); } else if (!emitTimer) emitTimer = setTimeout(go, 60);
+        if (now) { clearTimeout(emitTimer); go(); } else if (!emitTimer) emitTimer = setTimeout(go, msg.blocks.length > 40 ? 300 : 60);
       };
       run.emitBlocks = emitBlocks;
       const finish = (error) => {
         if (done) return; done = true;
         clearTimeout(emitTimer); clearTimeout(run.stopTimer);
         srv.off('notification', onNote); srv.off('exit', onExit);
-        // nhả phiên sau mỗi lượt để ChatGPT Work chat tiếp được ngay trên cùng phiên (Codex chỉ cho 1 nơi ghi 1 lúc);
-        // lần sau app đọc lại bản mới nhất từ đĩa
-        if (run.codexId) srv.loaded.delete(run.codexId);
+        // Đoạn chat của app (không phải mở từ ChatGPT Work), lượt xong bình thường: GIỮ Codex chạy sẵn + phiên đang nạp
+        // (tự tắt sau CodexAppServer IDLE_MS không dùng). Trước đây tắt Codex sau MỌI lượt → lượt sau phải khởi động lại Codex,
+        // đọc plugin, bật lại mọi MCP (trình duyệt, điều khiển máy…) và nạp lại phiên: mất 6–11 giây trước khi gọi model.
+        // Đoạn chat mở từ ChatGPT Work: vẫn nhả phiên sau mỗi lượt để ChatGPT Work chat tiếp được (Codex chỉ cho 1 nơi ghi 1 lúc).
+        const keep = !error && t.origin !== 'codex' && !run.stopped && !!run.codexId && srv.gen === run.gen;
+        if (run.codexId && !keep) srv.loaded.delete(run.codexId);
         srv.release();
-        if (!srv.active) srv.stop();
+        if (keep) { /* Codex tự tắt khi rảnh đủ lâu */ }
+        else if (!srv.active) srv.stop();
         else if (run.codexId) srv.request('thread/unsubscribe', { threadId: run.codexId }).catch(() => { /* đã đóng */ });
         this._expireAsks(run);
         this._computer(run, false);
@@ -1362,7 +1429,18 @@ class ChatEngine {
           case 'error':
             if (!p.willRetry && p.error && !NOISE.test(p.error.message || '')) msg.error = p.error.message;
             break;
-          case 'thread/tokenUsage/updated': msg.usage = (p.tokenUsage && p.tokenUsage.last) || null; break;
+          case 'thread/tokenUsage/updated': {
+            // Codex báo token sau MỖI lần gọi model → đếm được số request của lượt này (hiện dưới câu trả lời + ghi _turns.log)
+            const last = (p.tokenUsage && p.tokenUsage.last) || null;
+            msg.usage = last;
+            if (last && (!p.turnId || !run.turnId || p.turnId === run.turnId)) {
+              msg.requests = (msg.requests || 0) + 1;
+              msg.tokensIn = (msg.tokensIn || 0) + (last.inputTokens || 0);
+              msg.tokensCached = (msg.tokensCached || 0) + (last.cachedInputTokens || 0);
+              msg.tokensOut = (msg.tokensOut || 0) + (last.outputTokens || 0);
+            }
+            break;
+          }
           case 'turn/completed': {
             const tr = p.turn || {};
             for (const it of tr.items || []) upsert(it);
@@ -1384,6 +1462,7 @@ class ChatEngine {
         const set = simi.chatSettings({ model: extModel ? extModel.model : t.model, effort: t.effort, sandbox: t.sandbox, compactTokens: this.getConfig().chatCompactTokens });
         if (extModel) set.modelProvider = 'openai';
         let gen = await srv.start();
+        run.gen = gen;
         let ask = prompt; // phiên cũ mở không được → đổi sang phiên mới kèm lịch sử
         const cu = await this.computerUse();
         try { fs.mkdirSync(SCRATCH, { recursive: true }); } catch { /* bỏ qua */ }
@@ -1397,10 +1476,19 @@ class ChatEngine {
           }
         };
         const threadOpts = { cwd: dir, model: set.model, modelProvider: set.modelProvider, approvalPolicy: set.approvalPolicy, sandbox: set.sandbox, config: { ...set.config, ...this.extraConfig() }, developerInstructions: guide };
+        // phiên đang nạp sẵn (giữ giữa các lượt) mà lời dặn / cấu hình đã đổi (đổi model Claude ↔ GPT, bật tắt trình duyệt,
+        // điều khiển máy, thư mục…) → nhả rồi nạp lại với cấu hình mới
+        const optsSig = require('crypto').createHash('sha1').update(JSON.stringify([threadOpts.cwd, threadOpts.modelProvider, threadOpts.sandbox, threadOpts.config, threadOpts.developerInstructions])).digest('hex');
+        srv.loadedSig = srv.loadedSig || new Map();
+        if (t.codexThread && srv.loaded.has(t.codexThread) && srv.loadedSig.get(t.codexThread) !== optsSig) {
+          srv.loaded.delete(t.codexThread);
+          await srv.request('thread/unsubscribe', { threadId: t.codexThread }).catch(() => { /* chưa nạp */ });
+        }
+        const markLoaded = (threadId) => { if (srv.gen === gen) { srv.loaded.add(threadId); srv.loadedSig.set(threadId, optsSig); } };
         if (t.codexThread && !srv.loaded.has(t.codexThread)) {
           try {
             await req('thread/resume', { ...threadOpts, threadId: t.codexThread, excludeTurns: true });
-            if (srv.gen === gen) srv.loaded.add(t.codexThread);
+            markLoaded(t.codexThread);
           } catch (e) {
             if (/active writer/i.test(e.message)) throw new Error('Đoạn chat này đang mở và chạy trong ChatGPT Work. Chờ bên đó trả lời xong (hoặc đóng đoạn chat bên đó) rồi gửi lại.');
             let gone = /not found|no rollout|no such|unknown thread|does not exist|không tìm thấy/i.test(e.message);
@@ -1412,9 +1500,10 @@ class ChatEngine {
               if (srv.active <= 1 && !run.stopped) {
                 srv.stop();
                 gen = await srv.start();
+                run.gen = gen;
                 try {
                   await srv.request('thread/resume', { ...threadOpts, threadId: t.codexThread, excludeTurns: true }, 30000);
-                  if (srv.gen === gen) srv.loaded.add(t.codexThread);
+                  markLoaded(t.codexThread);
                   ok = true; reopened = true;
                 } catch (e2) { if (/active writer/i.test(e2.message)) throw new Error('Đoạn chat này đang mở và chạy trong ChatGPT Work. Chờ bên đó trả lời xong (hoặc đóng đoạn chat bên đó) rồi gửi lại.'); }
               }
@@ -1428,7 +1517,7 @@ class ChatEngine {
           const r = await req('thread/start', threadOpts);
           t.codexThread = r.thread.id;
           delete t.carryHistory;
-          if (srv.gen === gen) srv.loaded.add(t.codexThread);
+          markLoaded(t.codexThread);
           this.store.save(t);
         }
         run.codexId = t.codexThread;
@@ -1461,7 +1550,7 @@ class ChatEngine {
       if (now) { clearTimeout(emitTimer); go(); } else if (!emitTimer) emitTimer = setTimeout(go, 50);
     };
     try {
-      const body = fastRequest(t, model, text, atts, persona);
+      const body = fastRequest(t, model, text, atts, persona, t.messages.length <= 2 ? this.projectContext(t) : '');
       const headers = { authorization: `Bearer ${auth.key}`, 'content-type': 'application/json', accept: 'text/event-stream' };
       if (auth.clientId) headers['x-ltn-client-id'] = auth.clientId;
       // chờ quá lâu mà không có dữ liệu gì → báo rõ cho user (chuyển sang Codex lúc này chỉ làm chờ gấp đôi vì cùng model, cùng máy chủ)
@@ -1532,6 +1621,7 @@ class ChatEngine {
     this.running.delete(t.id);
     show(true);
     msg.fast = true; msg.usage = usage ? { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } : null;
+    msg.requests = 1; if (usage) { msg.tokensIn = usage.input_tokens || 0; msg.tokensOut = usage.output_tokens || 0; }
     return new Promise((resolve) => this._finish(t, msg, { error: failure || '', ms: Date.now() - t0 }, emit, resolve));
   }
 
@@ -1667,11 +1757,32 @@ class ChatEngine {
     return out;
   }
 
+  // trạng thái Computer Use (chỉ để chọn lời dặn) – đọc 1 lần / lần khởi động Codex rồi nhớ 10 phút. Trước đây đọc lại
+  // plugin + trạng thái MCP ở MỌI lượt, trước khi gọi model (mcpServerStatus/list chờ mọi MCP khởi động xong).
+  // Lần đầu chờ tối đa 2,5 giây; chậm hơn thì lượt này dùng kết quả cũ (hoặc chưa có) và đọc tiếp ở nền.
   async computerUse() {
-    try {
-      const [plugins, servers] = await Promise.all([this.codex.plugins(), this.codex.mcpServers()]);
-      return computerUseStatus(plugins.plugins, servers);
-    } catch { return null; }
+    const c = this._cuCache;
+    if (c && c.gen === this.codex.gen && Date.now() - c.at < 10 * 60 * 1000) return c.value;
+    if (!this._cuLoading || this._cuLoading.gen !== this.codex.gen) {
+      const gen = this.codex.gen;
+      const p = Promise.all([this.codex.plugins(), this.codex.mcpServers()])
+        .then(([plugins, servers]) => computerUseStatus(plugins.plugins, servers)).catch(() => null)
+        .then((value) => { this._cuCache = { gen, at: Date.now(), value }; if (this._cuLoading && this._cuLoading.p === p) this._cuLoading = null; return value; });
+      this._cuLoading = { gen, p };
+    }
+    const wait = new Promise((r) => setTimeout(() => r(undefined), 2500));
+    const v = await Promise.race([this._cuLoading.p, wait]);
+    return v === undefined ? (c ? c.value : null) : v;
+  }
+
+  // 🔥 người dùng bắt đầu gõ → khởi động sẵn Codex + đọc trạng thái công cụ (không chờ, tối đa 1 lần / 30 giây)
+  warm() {
+    if (this._warmAt && Date.now() - this._warmAt < 30000) return false;
+    // máy chưa có Codex / Codex vừa lỗi khởi động → 10 phút sau mới thử lại (không bật tiến trình lỗi liên tục)
+    if (this._warmFailAt && Date.now() - this._warmFailAt < 10 * 60 * 1000) return false;
+    this._warmAt = Date.now();
+    Promise.resolve().then(() => this.codex.start()).then(() => this.computerUse()).catch(() => { this._warmFailAt = Date.now(); });
+    return true;
   }
 
   async checkComputerUse({ setup = false } = {}) {
@@ -1742,11 +1853,148 @@ class ChatEngine {
     msg.status = error ? (error === STOPPED ? 'stopped' : 'error') : 'done';
     if (error) msg.error = error;
     msg.ms = ms || 0;
+    this.store.turnLog(t, msg);
     t.codexUpdatedAt = null; // lần mở sau đối chiếu lại với Codex (chỉ nối lượt mới, không thay lịch sử)
     if (!this._safeSave(t)) setTimeout(() => this._safeSave(t), 1500);
     emit({ ev: 'done', message: msg, title: t.title, codexThread: t.codexThread });
     resolve({ ok: !error, message: msg });
-    if (!error) setTimeout(() => this.updateMemo(t.id).catch(() => {}), 300);
+    if (!error) setTimeout(() => this.updateMemo(t.id).catch(() => {}).then(() => { this._maybeRoll(t.id); return this.updateProjectSummary(t.id); }).catch(() => {}), 300);
+  }
+
+  // 🧠 phiên Codex quá dài: mỗi bước gửi lại cả phiên (>80k token) nên đoạn chat càng dài càng chậm. Đã có Ghi nhớ mới
+  // → lượt sau mở phiên Codex gọn: Ghi nhớ + vài tin gần nhất (≈ 25–30k token). Đoạn chat mở từ ChatGPT Work giữ nguyên phiên.
+  _maybeRoll(id) {
+    const t = this.store.get(id);
+    if (!t || this.running.has(id) || !t.codexThread || t.origin === 'codex' || parseModel(t.model)) return false;
+    const memo = memoOf(t);
+    // phiên mới mang: Ghi nhớ (nếu có) + các tin sau Ghi nhớ (tối đa ~16.000 ký tự). Đủ khi Ghi nhớ theo kịp, hoặc chưa cần Ghi nhớ
+    // vì cả đoạn chat ngắn về chữ (phiên phình to do kết quả công cụ, không phải do hội thoại).
+    const tail = sinceMemo(t).reduce((n, m) => n + Math.min(3000, blockText(m).length), 0);
+    if (memo ? t.messages.length - memo.upTo > MEMO_KEEP + 6 : tail > 16000) return false; // ghi nhớ chưa theo kịp → để lần sau
+    const last = [...t.messages].reverse().find((m) => m.role === 'assistant' && m.usage && m.usage.inputTokens);
+    if (!last || last.usage.inputTokens < ROLL_TOKENS) return false;
+    this.store.hide(t.codexThread); // phiên cũ không hiện lại thành đoạn chat của ChatGPT Work
+    t.codexThread = null; t.codexUpdatedAt = null; t.carryHistory = true; t.rolled = (t.rolled || 0) + 1;
+    this.store.save(t, { why: 'roll' });
+    return true;
+  }
+
+  // 📁 bối cảnh dự án: ghi nhớ (hoặc kết quả gần nhất) của tối đa 5 đoạn chat gần đây trong cùng dự án
+  projectContext(t) {
+    if (!t || !t.project) return '';
+    const live = this.readProjectSummary(t.project);
+    if (live && live.text) {
+      const name = path.basename(t.project);
+      const day = new Date(live.updatedAt || Date.now()).toLocaleDateString('vi-VN');
+      return `BỐI CẢNH DỰ ÁN «${name}» – tóm tắt sống của dự án (cập nhật ${day}; chỉ để nắm mục tiêu, quyết định đã chốt, trạng thái, việc đang chờ; KHÔNG làm lại việc cũ – việc cần làm là tin nhắn mới nhất của người dùng):\n\n${live.text.slice(0, PROJECT_CTX_CHARS)}`
+        + (live.detailDir ? `\n\n(Chi tiết từng đoạn chat cũ của dự án nằm trong thư mục ${live.detailDir} – mỗi file .md là ghi nhớ của 1 đoạn chat. Chỉ mở khi thật cần chi tiết cũ.)` : '');
+    }
+    try {
+      const dirOf = (x) => (x.origin === 'codex' ? this.projectFor(x.cwd || x.project) : x.project);
+      const others = this.store.list().filter((x) => x.id !== t.id && !x.archived && x.n > 1 && dirOf(x) && samePath(dirOf(x), t.project))
+        .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12);
+      const parts = []; let used = 0;
+      for (const x of others) {
+        if (parts.length >= 5 || used > PROJECT_CTX_CHARS) break;
+        const th = this.store.get(x.id); if (!th) continue;
+        const memo = memoOf(th) ? th.memo.text : '';
+        const lastA = [...(th.messages || [])].reverse().find((m) => m.role === 'assistant' && m.status === 'done' && blockText(m).trim());
+        const firstU = (th.messages || []).find((m) => m.role === 'user');
+        const body = memo ? memo.slice(0, 2200)
+          : [firstU ? 'Yêu cầu: ' + blockText(firstU).slice(0, 300) : '', lastA ? 'Kết quả gần nhất: ' + blockText(lastA).slice(0, 900) : ''].filter(Boolean).join('\n');
+        if (!body.trim()) continue;
+        const day = new Date(th.updatedAt || Date.now()).toLocaleDateString('vi-VN');
+        const part = `### ${th.title || 'Đoạn chat'} (${day})\n${body}`;
+        parts.push(part); used += part.length;
+      }
+      if (!parts.length) return '';
+      const name = path.basename(t.project);
+      return `BỐI CẢNH DỰ ÁN «${name}» – tóm tắt các đoạn chat trước trong cùng dự án (chỉ để nắm bối cảnh, quyết định đã chốt, việc đã xong; KHÔNG làm lại việc cũ – việc cần làm là tin nhắn mới nhất của người dùng):\n\n${parts.join('\n\n').slice(0, PROJECT_CTX_CHARS + 2500)}`;
+    } catch { return ''; }
+  }
+
+  // ---------- 📁 tóm tắt sống theo dự án ----------
+  // Mỗi dự án 1 bản tóm tắt (mục tiêu, quyết định đã chốt, trạng thái hiện tại, việc đang chờ), cập nhật nền sau khi 1 đoạn chat
+  // trong dự án trả lời xong (gộp bản cũ + phần mới của đoạn chat đó). Đoạn chat mới trong dự án nạp bản này thay cho tóm tắt
+  // 5 đoạn gần nhất; ghi nhớ từng đoạn chat để ở thư mục riêng, AI tự đọc khi cần chi tiết cũ.
+  projectSummaryDir(dir) {
+    const h = require('crypto').createHash('sha1').update(normPath(dir)).digest('hex').slice(0, 16);
+    return path.join(this.store.dir, '..', 'project-context', h);
+  }
+  readProjectSummary(dir) {
+    try { return JSON.parse(fs.readFileSync(path.join(this.projectSummaryDir(dir), 'summary.json'), 'utf8')); } catch { return null; }
+  }
+  async updateProjectSummary(id, { force = false } = {}) {
+    const t = this.store.get(id);
+    if (!t || !t.project || this.running.has(id)) return { skipped: 'no-project' };
+    const dir = this.projectSummaryDir(t.project);
+    this.projBusy = this.projBusy || new Set();
+    if (this.projBusy.has(dir)) return { skipped: 'busy' };
+    const cur = this.readProjectSummary(t.project) || { dir: t.project, text: '', updatedAt: 0, seen: {} };
+    // đoạn chat bị sửa / cắt bớt tin (ít tin hơn lần tóm trước) → tóm lại từ đầu đoạn đó
+    let seen = (cur.seen && cur.seen[t.id]) || 0;
+    if (seen > t.messages.length) seen = 0;
+    // phần mới của đoạn chat này từ lần tóm trước (chỉ tin người dùng + câu trả lời đã xong)
+    const fresh = t.messages.slice(seen).filter((m) => m.role === 'user' || m.status === 'done');
+    const freshChars = fresh.reduce((n, m) => n + blockText(m).length, 0);
+    if (!force && (freshChars < 200 || !fresh.some((m) => m.role === 'assistant'))) return { skipped: 'short' };
+    if (!force && cur.updatedAt && Date.now() - cur.updatedAt < PROJECT_SUMMARY_GAP_MS && freshChars < 4000) {
+      // vừa tóm xong cách đây chưa tới 2 phút: hẹn tóm lại khi hết khoảng chờ (không để quyết định ở lượt cuối bị sót)
+      this.projTimers = this.projTimers || new Map();
+      if (!this.projTimers.has(dir)) {
+        const tm = setTimeout(() => { this.projTimers.delete(dir); this.updateProjectSummary(id).catch(() => {}); }, PROJECT_SUMMARY_GAP_MS - (Date.now() - cur.updatedAt) + 1000);
+        if (tm.unref) tm.unref();
+        this.projTimers.set(dir, tm);
+      }
+      return { skipped: 'recent' };
+    }
+    const auth = simi.gatewayAuth();
+    const model = t.model && !parseModel(t.model) ? t.model : simi.readCodexConfig().defaultModel;
+    if (!auth.baseUrl || !auth.key || !model) return { skipped: 'no-gateway' };
+    this.projBusy.add(dir);
+    try {
+      const memo = memoOf(t) ? t.memo.text : '';
+      const lines = fresh.map((m) => `${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}: ${blockText(m).slice(0, 3000)}`).join('\n\n').slice(-20000);
+      const headers = { authorization: `Bearer ${auth.key}`, 'content-type': 'application/json' };
+      if (auth.clientId) headers['x-ltn-client-id'] = auth.clientId;
+      const input = `TÓM TẮT DỰ ÁN HIỆN CÓ:\n${cur.text || '(chưa có)'}\n\nĐOẠN CHAT «${t.title || 'Đoạn chat'}» – GHI NHỚ:\n${memo || '(chưa có)'}\n\nPHẦN MỚI CỦA ĐOẠN CHAT:\n${lines}`;
+      const body = { model, instructions: PROJECT_GUIDE, stream: false, store: false, reasoning: { effort: 'low' }, input: [{ role: 'user', content: [{ type: 'input_text', text: input }] }] };
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 120000);
+      let res; try { res = await fetch(`${auth.baseUrl}/responses`, { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal }); } finally { clearTimeout(timer); }
+      if (!res.ok) return { error: `Gateway HTTP ${res.status}` };
+      const j = await res.json();
+      const text = String(j.output_text || (j.output || []).flatMap((o) => o.content || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('\n') || '').trim();
+      if (text.length < 40) return { error: 'tóm tắt rỗng' };
+      // ghi nhớ từng đoạn chat → file riêng (AI đọc khi cần chi tiết cũ)
+      const detailDir = path.join(dir, 'doan-chat');
+      fs.mkdirSync(detailDir, { recursive: true });
+      const safe = String(t.title || 'doan-chat').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'doan-chat';
+      const recent = t.messages.slice(-6).filter((m) => m.role === 'user' || m.status === 'done').map((m) => `**${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}:** ${blockText(m).slice(0, 4000)}`).join('\n\n');
+      for (const old of fs.readdirSync(detailDir)) if (old.endsWith(`-${t.id}.md`)) { try { fs.unlinkSync(path.join(detailDir, old)); } catch { /* đang mở */ } } // đổi tên đoạn chat → không để 2 file
+      fs.writeFileSync(path.join(detailDir, `${safe}-${t.id}.md`), `# ${t.title || 'Đoạn chat'}\n\n## Ghi nhớ\n${memo || '(chưa có)'}\n\n## Mấy tin gần nhất\n${recent}\n`);
+      const next = { dir: t.project, name: path.basename(t.project), text: text.slice(0, 12000), updatedAt: Date.now(), detailDir, seen: { ...(cur.seen || {}), [t.id]: t.messages.length } };
+      const f = path.join(dir, 'summary.json');
+      fs.writeFileSync(f + '.tmp', JSON.stringify(next)); fs.renameSync(f + '.tmp', f);
+      return { ok: true };
+    } finally { this.projBusy.delete(dir); }
+  }
+
+  // dự án để extension chọn nơi lưu đoạn chat: dự án đã lưu trong app, của ChatGPT Work, và thư mục các đoạn chat đang dùng
+  knownProjects() {
+    const out = new Map();
+    const add = (p, at = 0) => {
+      if (!p || !p.dir) return;
+      const k = normPath(p.dir);
+      const cur = out.get(k);
+      if (cur) cur.usedAt = Math.max(cur.usedAt, at); else out.set(k, { name: p.name || path.basename(p.dir) || p.dir, dir: p.dir, usedAt: at });
+    };
+    (this.getConfig().chatProjects || []).forEach((p) => add(p));
+    try { this.codexProjects().forEach((p) => add(p)); } catch { /* chưa có ChatGPT Work */ }
+    for (const x of this.store.list()) {
+      const d = x.origin === 'codex' ? this.projectFor(x.cwd || x.project) : x.project;
+      if (d) add({ dir: d }, x.updatedAt || 0);
+    }
+    return [...out.values()].sort((a, b) => b.usedAt - a.usedAt || a.name.localeCompare(b.name, 'vi'));
   }
 
   // 🧠 tóm phần cũ của đoạn chat thành ghi nhớ (chạy ngầm, 1 lần / đoạn chat cùng lúc); force = người dùng bấm "Tóm gọn ngay"

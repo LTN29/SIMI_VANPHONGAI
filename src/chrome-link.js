@@ -28,6 +28,8 @@ function cleanChat(b) {
     model: String(b.model || '').slice(0, 120),
     url: /^https?:\/\//.test(String(b.url || '')) ? String(b.url).slice(0, 2000) : '',
     updatedAt: Number(b.updatedAt) || Date.now(),
+    // thư mục dự án chọn trên extension ('' = đoạn chat chung, không gửi = giữ như cũ); app chỉ nhận dự án nó đang biết
+    ...(typeof b.project === 'string' ? { project: b.project.slice(0, 1000) } : {}),
     msgs,
   };
 }
@@ -38,8 +40,8 @@ function safeEqual(a, b) {
 }
 
 class ChromeLink {
-  constructor({ onChat, dir = () => path.join(codexHome(), 'browser-extension'), log = () => {} }) {
-    this.onChat = onChat; this.dir = dir; this.log = log;
+  constructor({ onChat, onProjects = () => [], dir = () => path.join(codexHome(), 'browser-extension'), log = () => {} }) {
+    this.onChat = onChat; this.onProjects = onProjects; this.dir = dir; this.log = log;
     this.token = crypto.randomBytes(24).toString('hex');
     this.server = null; this.port = 0;
   }
@@ -78,6 +80,9 @@ class ChromeLink {
     if (!safeEqual(req.headers['x-vp-token'], this.token)) return send(401, { error: 'token' });
     const url = (req.url || '').split('?')[0];
     if (req.method === 'GET' && url === '/v1/ping') return send(200, { ok: true, app: 'Văn Phòng AI' });
+    if (req.method === 'GET' && url === '/v1/projects') {
+      try { return send(200, { projects: (this.onProjects() || []).slice(0, 60).map((p) => ({ name: String(p.name || '').slice(0, 120), dir: String(p.dir || '') })) }); } catch (e) { return send(500, { error: e.message }); }
+    }
     if (req.method !== 'POST' || url !== '/v1/chrome-chat') return send(404, { error: 'not found' });
     let size = 0; const parts = [];
     req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { send(413, { error: 'too large' }); req.destroy(); } else parts.push(c); });

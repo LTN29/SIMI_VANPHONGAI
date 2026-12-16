@@ -4,7 +4,9 @@
 const { EventEmitter } = require('events');
 const { spawnCli, killTree } = require('./sys');
 
-const IDLE_MS = 90 * 1000;
+// Codex rảnh chừng này thì tự tắt. 12/2026: 90 giây → 5 phút – chat thường cách nhau vài chục giây tới vài phút,
+// khởi động lại Codex + MCP mỗi lượt mất 6–11 giây.
+const IDLE_MS = 5 * 60 * 1000;
 const LIST_MS = Number(process.env.VP_CODEX_LIST_MS) || 60000;
 // mọi nguồn trừ agent con (subAgent*) – gồm cả Desktop (appServer), CLI, VS Code, exec
 const SOURCE_KINDS = ['cli', 'vscode', 'exec', 'appServer', 'unknown'];

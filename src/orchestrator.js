@@ -42,6 +42,17 @@ const ASK_RE = /^\s*H[OỎ]I\s*\[\s*([a-z0-9_\-]+)\s*\]\s*:\s*([\s\S]+)$/i;
 const OK_RE = /^\s*(Đ[ẠA]T|DAT)\b/i;
 const FIX_RE = /^\s*(S[ỬU]A|SUA)\s*:?\s*([\s\S]*)$/i;
 
+// ⚡ việc nhẹ (chào hỏi, cảm ơn, hỏi ngắn 1 câu không kèm việc cần làm): người nhận trả lời luôn bằng 1 lần gọi model –
+// không lập kế hoạch, không chia việc, không kiểm tra / tổng hợp (trước đây câu "alo" giao Trưởng phòng cũng đi đủ 3–4 vòng).
+// cả câu chỉ là lời chào / cảm ơn / xác nhận (không phải "ok, soạn giúp anh báo cáo…")
+const LIGHT_TASK = /^(alo+|hi+|hello|hey|chào|xin chào|cảm ơn|thanks?|thank you|ok(e|ay)?|oke|được rồi|tốt|tuyệt|dạ|vâng|bạn là ai|em là ai|có đó không|có ở đó không)( (em|anh|chị|bạn|nhé|nha|ạ|lắm|vời|mọi người|cả nhà|cả phòng))*[\s!.?~]*$/i;
+const HEAVY_WORDS = /(viết|soạn|lập|làm|tạo|thiết kế|phân tích|nghiên cứu|tổng hợp|báo cáo|kế hoạch|so sánh|dịch|tính|kiểm tra|đánh giá|tìm|liệt kê|xuất|file|tệp|bảng|slide|excel|word)/i;
+function isLightTask(task) {
+  const text = String(task.text || '').trim();
+  if (!text || text.length > 120 || /\n/.test(text) || task.fileName || (task.format && task.format !== 'auto' && task.format !== 'md')) return false;
+  return LIGHT_TASK.test(text) || (/\?\s*$/.test(text) && text.length <= 60 && !HEAVY_WORDS.test(text));
+}
+
 async function runTask(task, deps) {
   const { config, emit, signal } = deps;
   const agents = config.agents;
@@ -158,7 +169,15 @@ async function runTask(task, deps) {
   let content;
   const results = [];
 
-  if (target.isManager) {
+  if (isLightTask(task)) {
+    stage('work');
+    content = await call(target, [
+      `SẾP NHẮN:\n"""${brief}"""`,
+      'Đây là câu ngắn / việc nhẹ: trả lời luôn, ngắn gọn, thân thiện, đúng trọng tâm. Không lập kế hoạch, không giao việc cho ai.',
+    ].join('\n\n'), { kind: 'work', canAsk: false, asked: false, colleagues: [], order: 0 }, 'Đang trả lời');
+    results.push({ agent: target, assignment: task.text, output: content });
+    say(target.id, BOSS, `Đã xong: ${content}`, 'done');
+  } else if (target.isManager) {
     const workers = agents.filter((a) => !a.isManager && !a.isReviewer);
     let plan = null;
     stage('plan');
@@ -249,4 +268,4 @@ async function runTask(task, deps) {
   return { file, preview: previewFile, content };
 }
 
-module.exports = { runTask, BOSS, extractJson, slugify };
+module.exports = { runTask, BOSS, extractJson, slugify, isLightTask };

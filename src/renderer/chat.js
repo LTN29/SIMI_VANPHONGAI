@@ -92,6 +92,15 @@
     });
     const ta = $('#chInput');
     ta.addEventListener('input', onInput);
+    // bắt đầu gõ → khởi động sẵn Codex ở nền (bản app cũ chưa có hàm này thì thôi)
+    let warmAt = 0;
+    const warm = () => {
+      if (Date.now() - warmAt < 20000) return; // gõ liên tục không gọi sang tiến trình chính mỗi phím
+      warmAt = Date.now();
+      try { const p = window.vp.chat.warm && window.vp.chat.warm(); if (p && p.catch) p.catch(() => {}); } catch { /* bỏ */ }
+    };
+    ta.addEventListener('focus', warm);
+    ta.addEventListener('input', warm);
     ta.addEventListener('keydown', onKey);
     ta.addEventListener('paste', onPaste);
     const comp = $('#chComposer');
@@ -303,6 +312,23 @@
       if (pinGroups.length || pinChats.length) {
         if (sec('pin', 'Đã ghim')) { pinGroups.forEach((g) => projBlock(g, true)); pinChats.forEach((t) => list.append(sideItem(t, false))); }
       }
+      // đoạn chat từ SIMI cho Chrome (chưa chọn dự án): khối riêng, nổi rõ, đặt trên cùng để không bị lẫn cuối danh sách
+      const fromChrome = chats.filter((t) => !t.pinned && t.origin === 'chrome');
+      if (fromChrome.length) {
+        const unread = fromChrome.filter(chromeUnread).length;
+        const open = q || secOpen('chrome');
+        const box = el('div', { class: 'ch-chrome' + (open ? ' open' : '') });
+        box.append(el('button', { class: 'chh', 'aria-expanded': String(!!open), title: 'Đoạn chat trên SIMI cho Chrome – tự về đây mỗi lần SIMI trả lời xong', onclick: () => setSec('chrome', !open) },
+          el('span', { class: 'chi' }, icon('globe')), el('span', { class: 'chn', text: 'Từ SIMI cho Chrome' }),
+          unread ? el('em', { class: 'chnew', text: unread + ' mới' }) : el('em', { class: 'chcount', text: String(fromChrome.length) }),
+          el('span', { class: 'caret', text: '›' })));
+        list.append(box);
+        if (open) {
+          const n = C.more.chrome ? fromChrome.length : 6;
+          fromChrome.slice(0, n).forEach((t) => box.append(sideItem(t, false)));
+          if (fromChrome.length > n || C.more.chrome) box.append(el('button', { class: 'ch-more', onclick: () => { C.more.chrome = !C.more.chrome; renderSide(); } }, C.more.chrome ? 'Thu gọn' : `Hiện thêm (${fromChrome.length - n})`));
+        }
+      }
       const restGroups = groups.filter((g) => !pinProj.has(g.dir) && (g.items.length || g.saved || g.codex));
       const pAdd = el('button', { class: 'sact', title: 'Thêm dự án (chọn thư mục)', 'aria-label': 'Thêm dự án', onclick: addProject }, '+');
       if (sec('proj', 'Dự án', pAdd)) {
@@ -310,18 +336,11 @@
         if (!restGroups.length) list.append(el('button', { class: 'ch-addproj', onclick: addProject }, '＋ Thêm dự án (thư mục)'));
       }
       const plain = chats.filter((t) => !t.pinned && t.origin !== 'chrome');
-      const fromChrome = chats.filter((t) => !t.pinned && t.origin === 'chrome');
       if (sec('chats', 'Đoạn chat', el('button', { class: 'sact', title: 'Đoạn chat mới', 'aria-label': 'Đoạn chat mới', onclick: () => newThread() }, '+'))) {
         if (!plain.length) list.append(el('div', { class: 'ch-empty', text: 'Chưa có đoạn chat' }));
         const n = C.more.chats ? plain.length : 20;
         plain.slice(0, n).forEach((t) => list.append(sideItem(t, false)));
         more('chats', 20, plain.length, false);
-      }
-      // chat trên SIMI cho Chrome tự về đây sau mỗi lượt trả lời – mở ra chat tiếp được (AI nhận cả lịch sử)
-      if (fromChrome.length && sec('chrome', 'Từ SIMI cho Chrome')) {
-        const n = C.more.chrome ? fromChrome.length : 10;
-        fromChrome.slice(0, n).forEach((t) => list.append(sideItem(t, false)));
-        more('chrome', 10, fromChrome.length, false);
       }
     }
     const nArch = C.threads.filter((t) => t.archived).length;
@@ -334,17 +353,30 @@
     const dot = $('#chatRunDot'); if (dot) dot.classList.toggle('hidden', !C.running.size);
   }
 
+  // đoạn chat từ Chrome có tin mới chưa mở xem (nhớ trên máy: mã đoạn chat → giờ đã xem)
+  function chromeUnread(t) {
+    if (t.origin !== 'chrome' || (C.cur && C.cur.id === t.id)) return false;
+    return (ls.get('vp.chromeSeen', {})[t.id] || 0) < (t.updatedAt || 0);
+  }
+  function markChromeSeen(t) {
+    if (!t || t.origin !== 'chrome') return;
+    const seen = ls.get('vp.chromeSeen', {}); seen[t.id] = Date.now();
+    const keys = Object.keys(seen); if (keys.length > 300) keys.sort((a, b) => seen[a] - seen[b]).slice(0, keys.length - 300).forEach((k) => delete seen[k]);
+    ls.set('vp.chromeSeen', seen);
+  }
+
   function sideItem(t, indent, showProj) {
     const { el } = U;
     const busy = C.running.has(t.id) || C.importing === t.codexId;
     const proj = showProj && t.project ? projName(t.project) : '';
     return el('div', {
-      class: 'ch-item' + (indent ? ' in' : '') + (C.cur && C.cur.id === t.id ? ' active' : '') + (busy ? ' running' : '') + (t.external ? ' ext' : ''),
+      class: 'ch-item' + (indent ? ' in' : '') + (C.cur && C.cur.id === t.id ? ' active' : '') + (busy ? ' running' : '') + (t.external ? ' ext' : '') + (chromeUnread(t) ? ' unread' : ''),
       title: `${t.title || 'Đoạn chat'}\n${t.external ? 'Từ ChatGPT Work – bấm để mở và chat tiếp · ' : t.origin === 'chrome' ? 'Từ SIMI cho Chrome – bấm để xem và chat tiếp · ' : ''}${ago(t.updatedAt)}${proj ? ' · ' + proj : ''}`,
       role: 'button', tabindex: '0',
       onclick: () => (t.external ? openExternal(t) : openThread(t.id)),
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } },
     },
+    t.origin === 'chrome' ? el('span', { class: 'chmark' + (chromeUnread(t) ? ' new' : ''), title: chromeUnread(t) ? 'Mới từ SIMI cho Chrome' : 'Từ SIMI cho Chrome' }, U.icon('globe')) : null,
     el('span', { class: 'tt', text: t.title || 'Đoạn chat' }),
     proj ? el('span', { class: 'tp', text: proj }) : null,
     busy ? el('span', { class: 'spin' }) : el('small', { class: 'tm', text: ago(t.updatedAt) }),
@@ -562,7 +594,7 @@
     const t = await window.vp.chat.get(id); if (!t) { C.cur = null; ls.set('vp.chatCur', ''); renderMain(); return; }
     // sang đoạn chat khác → lại chỉ vẽ 40 tin cuối; mở lại chính đoạn đang xem (vd quay lại app) thì giữ phần đã nạp
     if (!C.cur || C.cur.id !== id) C.winFor = null;
-    C.cur = t; ls.set('vp.chatCur', id);
+    C.cur = t; ls.set('vp.chatCur', id); markChromeSeen(t);
     renderSide(); renderMain();
     $('#chInput').focus();
     // đoạn chat liên kết Codex: nếu bên ChatGPT Work vừa chat thêm thì nạp lại
@@ -789,8 +821,18 @@
     return img;
   }
 
+  // tin gửi từ ChatGPT Work kèm file ("# Files mentioned by the user: … ## My request: …") → hiện yêu cầu + tệp, không hiện khung kỹ thuật
+  function codexFiles(m) {
+    const k = String(m.text || '').match(/^# Files mentioned by the user:\s*\n([\s\S]*?)\n## My request(?: for Codex)?:\s*\n([\s\S]*)$/);
+    if (!k) return m;
+    const have = new Set((m.attachments || []).map((a) => a.path));
+    const atts = [...k[1].matchAll(/^## (.+?):\s*(\S.*)$/gm)].map(([, name, p]) => ({ name: name.trim(), path: p.trim(), image: /\.(png|jpe?g|gif|webp|bmp)$/i.test(p.trim()) })).filter((a) => !have.has(a.path));
+    return { ...m, text: k[2].trim(), attachments: [...(m.attachments || []), ...atts] };
+  }
+
   function userMsg(m) {
     const { el } = U;
+    m = codexFiles(m);
     return el('div', { class: 'cmsg me' },
       el('div', { class: 'ubub' },
         m.attachments && m.attachments.length ? el('div', { class: 'matts' }, m.attachments.map((a) => a.image
@@ -874,6 +916,34 @@
     return h;
   }
 
+  // nhóm bước làm: chỉ dựng khi đang mở (đóng thì dựng lúc bấm mở) – đoạn chat dài có hàng nghìn bước không làm app khựng.
+  // Nhóm đang chạy chỉ vẽ 30 bước cuối.
+  const LIVE_STEPS = 30;
+  function fillSteps(g) {
+    const items = g._items || [];
+    if (!g.open) { g._lazy = items; return; }
+    const show = g.classList.contains('live') && items.length > LIVE_STEPS ? items.slice(-LIVE_STEPS) : items;
+    if (show.length < items.length) g.append(U.el('div', { class: 'csteps-more', text: `… ${items.length - show.length} bước trước (xem đủ khi xong)` }));
+    g.append(...show.map(stepEl));
+  }
+  function fillLazySteps(g) {
+    if (!g.open || !g._lazy) return;
+    const items = g._lazy; g._lazy = null;
+    g.append(...items.map(stepEl));
+  }
+
+  // số request gọi model của lượt (Codex báo token sau mỗi lần gọi) – bấm để mở nhật ký mọi lượt
+  function reqLabel(m) {
+    if (!m.requests) return null;
+    const k = (n) => (n >= 1000 ? Math.round(n / 1000).toLocaleString('vi-VN') + 'k' : String(n || 0));
+    const cache = m.tokensIn ? Math.round(((m.tokensCached || 0) / m.tokensIn) * 100) : 0;
+    const tip = [`${m.requests} lần gọi model trong lượt này`,
+      m.tokensIn ? `Gửi đi tổng ${k(m.tokensIn)} token${m.tokensCached ? ` (${cache}% dùng lại bộ nhớ đệm)` : ''}` : '',
+      m.usage && m.usage.inputTokens ? `Lần gọi cuối: ${k(m.usage.inputTokens)} token` : '',
+      'Bấm để mở nhật ký các lượt (_turns.log)'].filter(Boolean).join('\n');
+    return U.el('button', { class: 'linkbtn small', title: tip, onclick: () => window.vp.chat.openTurnsLog().catch(() => {}) }, `${m.requests} request`);
+  }
+
   function botMsg(m) {
     const { el, icon } = U;
     const a = (m.agentId && U.agentById(m.agentId)) || agentOf(C.cur);
@@ -888,12 +958,13 @@
           const live = steps.some((s) => s.status === 'in_progress') || (m.status === 'running' && i + cnt === blocks.length);
           const kinds = [...new Set(steps.map((s) => STEP_NAME[s.sk]))].join(' · ');
           const key = (C.cur ? C.cur.id : '') + ':' + m.ts + ':' + i;
-          group = el('details', { class: 'csteps' + (live ? ' live' : ''), ontoggle: (e) => { C.open['s' + key] = e.target.open; } }, el('summary', {}, live ? el('span', { class: 'spin' }) : el('span', { class: 'cchev' }), `${cnt} bước`, el('small', { text: ' · ' + kinds })));
+          group = el('details', { class: 'csteps' + (live ? ' live' : ''), ontoggle: (e) => { C.open['s' + key] = e.target.open; fillLazySteps(e.target); } }, el('summary', {}, live ? el('span', { class: 'spin' }) : el('span', { class: 'cchev' }), `${cnt} bước`, el('small', { text: ' · ' + kinds })));
           if (C.open['s' + key] || (live && C.open['s' + key] !== false)) group.open = true;
           if (!live) group._sig = 'S' + key + ':' + steps.map((s) => s.id + s.status + (s.exit ?? '') + '/' + (s.ms ?? '')).join(',');
-          body.append(group);
+          body.append(group); group._items = [];
         }
-        group.append(stepEl(b));
+        group._items.push(b);
+        if (i + 1 === blocks.length || blocks[i + 1].kind !== 'step') fillSteps(group);
       } else {
         group = null;
         if (b.kind === 'text') { const d = el('div', { class: 'md', html: mdHtml(b.text) }); d._sig = 'T' + b.text; body.append(d); }
@@ -915,6 +986,7 @@
     const foot = el('div', { class: 'mfoot' },
       el('span', { text: modelLabel(m.model) }),
       m.ms ? el('span', { text: (m.ms / 1000).toFixed(1).replace('.', ',') + ' giây', title: m.fast ? 'Trả lời nhanh: gửi thẳng tới model, không qua các bước công cụ' : '' }) : null,
+      reqLabel(m),
       timeSplit(m, blocks),
       txt ? el('button', { class: 'linkbtn small', onclick: () => { navigator.clipboard.writeText(txt); U.toast('Đã chép câu trả lời'); } }, icon('copy'), 'Chép') : null);
     return el('div', { class: 'cmsg bot' + (m.status === 'running' ? ' running' : '') },
@@ -1542,7 +1614,7 @@
     if (e.type === 'chat-ask') { if (U.sfx) U.sfx('pop'); if (!C.cur || C.cur.id !== e.threadId) U.toast(`🔐 "${e.title}" đang chờ bạn cho phép`); return; }
     if (e.type === 'chrome-chat') { // đoạn chat vừa xong trên SIMI cho Chrome (cùng máy)
       loadThreads();
-      if (C.cur && C.cur.id === e.threadId && !C.running.has(e.threadId)) openThread(e.threadId);
+      if (C.cur && C.cur.id === e.threadId && !C.running.has(e.threadId)) { openThread(e.threadId); return; }
       else if (e.created) U.toast(`🌐 Đã thêm đoạn chat từ SIMI cho Chrome: "${e.title}"`);
       return;
     }

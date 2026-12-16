@@ -59,3 +59,21 @@ test('đã chat tiếp trong app → phần extension gửi sau vào đoạn m�
   assert.deepEqual(next.messages.map((m) => m.ts), [300, 301]);
   assert.match(next.title, /\(tiếp\)$/);
 });
+
+test('extension lấy danh sách dự án; chọn dự án → đoạn chat nằm trong dự án; thư mục lạ bị bỏ qua', async (t) => {
+  const { e, link, ext } = setup();
+  const proj = path.join(path.dirname(ext), 'QuanLyMuaHang'); fs.mkdirSync(proj);
+  e.getConfig = () => ({ chatProjects: [{ name: 'QuanLyMuaHang', dir: proj }] });
+  link.onProjects = () => e.knownProjects();
+  await link.listen(); t.after(() => link.stop());
+  const r = await fetch(`http://127.0.0.1:${link.port}/v1/projects`, { headers: { 'x-vp-token': link.token } });
+  const { projects } = await r.json();
+  assert.deepEqual(projects.map((p) => p.name), ['QuanLyMuaHang']);
+  const m1 = [{ role: 'user', text: 'Tóm tắt trang này', ts: 10 }, { role: 'assistant', text: 'Trang có 3 phần.', ts: 11 }];
+  const { threadId } = await (await post(link, chat(m1, { project: proj }))).json();
+  assert.equal(e.store.get(threadId).project, proj);
+  await post(link, chat(m1, { project: 'C:\\\\Windows\\\\System32' }));
+  assert.equal(e.store.get(threadId).project, proj, 'thư mục không phải dự án → giữ nguyên');
+  await post(link, chat(m1, { project: '' }));
+  assert.equal(e.store.get(threadId).project, '', 'chọn lại "Đoạn chat chung"');
+});
