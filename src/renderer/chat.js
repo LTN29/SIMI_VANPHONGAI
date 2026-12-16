@@ -309,12 +309,19 @@
         restGroups.forEach((g) => projBlock({ ...g, items: g.items.filter((t) => !t.pinned) }, false));
         if (!restGroups.length) list.append(el('button', { class: 'ch-addproj', onclick: addProject }, '＋ Thêm dự án (thư mục)'));
       }
-      const plain = chats.filter((t) => !t.pinned);
+      const plain = chats.filter((t) => !t.pinned && t.origin !== 'chrome');
+      const fromChrome = chats.filter((t) => !t.pinned && t.origin === 'chrome');
       if (sec('chats', 'Đoạn chat', el('button', { class: 'sact', title: 'Đoạn chat mới', 'aria-label': 'Đoạn chat mới', onclick: () => newThread() }, '+'))) {
         if (!plain.length) list.append(el('div', { class: 'ch-empty', text: 'Chưa có đoạn chat' }));
         const n = C.more.chats ? plain.length : 20;
         plain.slice(0, n).forEach((t) => list.append(sideItem(t, false)));
         more('chats', 20, plain.length, false);
+      }
+      // chat trên SIMI cho Chrome tự về đây sau mỗi lượt trả lời – mở ra chat tiếp được (AI nhận cả lịch sử)
+      if (fromChrome.length && sec('chrome', 'Từ SIMI cho Chrome')) {
+        const n = C.more.chrome ? fromChrome.length : 10;
+        fromChrome.slice(0, n).forEach((t) => list.append(sideItem(t, false)));
+        more('chrome', 10, fromChrome.length, false);
       }
     }
     const nArch = C.threads.filter((t) => t.archived).length;
@@ -333,7 +340,7 @@
     const proj = showProj && t.project ? projName(t.project) : '';
     return el('div', {
       class: 'ch-item' + (indent ? ' in' : '') + (C.cur && C.cur.id === t.id ? ' active' : '') + (busy ? ' running' : '') + (t.external ? ' ext' : ''),
-      title: `${t.title || 'Đoạn chat'}\n${t.external ? 'Từ ChatGPT Work – bấm để mở và chat tiếp · ' : ''}${ago(t.updatedAt)}${proj ? ' · ' + proj : ''}`,
+      title: `${t.title || 'Đoạn chat'}\n${t.external ? 'Từ ChatGPT Work – bấm để mở và chat tiếp · ' : t.origin === 'chrome' ? 'Từ SIMI cho Chrome – bấm để xem và chat tiếp · ' : ''}${ago(t.updatedAt)}${proj ? ' · ' + proj : ''}`,
       role: 'button', tabindex: '0',
       onclick: () => (t.external ? openExternal(t) : openThread(t.id)),
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } },
@@ -1533,6 +1540,12 @@
       return;
     }
     if (e.type === 'chat-ask') { if (U.sfx) U.sfx('pop'); if (!C.cur || C.cur.id !== e.threadId) U.toast(`🔐 "${e.title}" đang chờ bạn cho phép`); return; }
+    if (e.type === 'chrome-chat') { // đoạn chat vừa xong trên SIMI cho Chrome (cùng máy)
+      loadThreads();
+      if (C.cur && C.cur.id === e.threadId && !C.running.has(e.threadId)) openThread(e.threadId);
+      else if (e.created) U.toast(`🌐 Đã thêm đoạn chat từ SIMI cho Chrome: "${e.title}"`);
+      return;
+    }
     if (e.type !== 'chat') return;
     if (e.ev === 'start') C.running.add(e.threadId);
     if (e.ev === 'done') { C.running.delete(e.threadId); if (U.sfx) U.sfx(e.message && e.message.error ? 'pop' : 'chime'); }

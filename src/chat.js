@@ -1046,6 +1046,40 @@ class ChatEngine {
     return this.store.save(t);
   }
 
+  // đoạn chat từ SIMI cho Chrome (cùng máy, qua chrome-link.js): mỗi lần extension trả lời xong gửi cả đoạn → cập nhật bản ở đây.
+  // Người dùng đã chat tiếp đoạn đó trong app thì không ghi đè nữa: phần extension gửi sau vào 1 đoạn chat mới.
+  importChrome(c) {
+    const toMsg = (m) => (m.role === 'user'
+      ? { role: 'user', text: m.text, attachments: [], ts: m.ts, chrome: true }
+      : { role: 'assistant', model: c.model, agentId: null, blocks: m.text ? [{ kind: 'text', text: m.text }] : [], files: [], ts: m.ts, status: m.err && !m.text ? 'error' : 'done', chrome: true, ...(m.err ? { error: m.err } : {}) });
+    const mine = this.store.list().filter((x) => x.origin === 'chrome').map((x) => this.store.get(x.id)).filter((t) => t && t.chromeId === c.id);
+    // tin nào là tin nào: theo giờ tạo (ts) – extension chỉ giữ 40 tin gần nhất nên không đếm theo vị trí
+    const lastTs = mine.reduce((n, t) => Math.max(n, t.chromeLastTs || 0), 0);
+    let t = mine.filter((x) => !x.archived && (x.messages || []).length <= (x.chromeN || 0)).sort((x, y) => (y.chromeFrom || 0) - (x.chromeFrom || 0))[0];
+    let incoming;
+    if (t) incoming = c.msgs.filter((m) => m.ts >= (t.chromeFrom || 0));
+    else {
+      // chưa có, hoặc người dùng đã chat tiếp đoạn cũ trong app → phần extension nói thêm vào 1 đoạn chat mới
+      incoming = mine.length ? c.msgs.filter((m) => m.ts > lastTs) : c.msgs;
+      if (!incoming.length) return mine[0] || null;
+      t = this.create({ title: c.title || titleFrom((incoming.find((m) => m.role === 'user') || {}).text || '') || 'Chat trên Chrome', model: c.model });
+      Object.assign(t, { origin: 'chrome', chromeId: c.id, chromeFrom: incoming[0].ts });
+      if (mine.length) t.title = t.title.replace(/( \(tiếp\))?$/, ' (tiếp)');
+    }
+    if (!incoming.length) return t;
+    const first = incoming[0].ts;
+    const created = !(t.messages || []).length;
+    t.messages = [...(t.messages || []).filter((m) => (m.ts || 0) < first), ...incoming.map(toMsg)];
+    t.chromeN = t.messages.length;
+    t.chromeLastTs = Math.max(t.chromeLastTs || 0, incoming[incoming.length - 1].ts);
+    if (c.title && created) t.title = c.title + (mine.length ? ' (tiếp)' : '');
+    if (c.url) t.chromeUrl = c.url;
+    t.codexThread = null; t.carryHistory = true; // chat tiếp trong app: Codex mở phiên mới, kèm lịch sử ở trên
+    this.store.save(t, { why: 'chrome' });
+    this.emit({ type: 'chrome-chat', threadId: t.id, title: t.title, created });
+    return t;
+  }
+
   update(id, patch) {
     const t = this.store.get(id); if (!t) throw new Error('Không tìm thấy đoạn chat');
     for (const k of ['title', 'model', 'effort', 'sandbox', 'pinned', 'project', 'agentId', 'mode']) if (k in patch) t[k] = patch[k];

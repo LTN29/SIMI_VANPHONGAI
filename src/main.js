@@ -13,6 +13,7 @@ const skillsAdmin = require('./skills');
 const { askFortune } = require('./fortune-ai');
 const { BrowserPane } = require('./browser/pane');
 const { ChatEngine } = require('./chat');
+const { ChromeLink } = require('./chrome-link');
 const { CodexAppServer } = require('./codex-server');
 const { Updater, newer } = require('./updater');
 const { LobbyClient } = require('./lobby-client');
@@ -38,6 +39,7 @@ const MAX_PREVIEW = 15 * 1024 * 1024;
 let win = null;
 let store = null;
 let chat = null;
+let chromeLink = null;   // nhận đoạn chat từ SIMI cho Chrome (cùng máy) → hiện trong tab Chat
 let browserPane = null;   // 🌐 trình duyệt cạnh khung Chat (AI điều khiển qua MCP vp_browser)
 let codexServer = null;   // `codex app-server`: chạy chat, hỏi quyền, plugin, đọc lịch sử ChatGPT Work
 let updater = null;       // tự cập nhật app qua SIMI Gateway
@@ -276,6 +278,8 @@ async function syncSimiTools(version, delayMs) {
   if (!r || r.skipped) return;
   const files = (r.updated || []).length;
   if (r.error && !files) { emit({ type: 'log', level: 'info', text: 'Cập nhật công cụ SIMI chưa xong: ' + r.error }); return; }
+  // extension vừa được cài / cập nhật → ghi lại cổng nhận chat cho nó (thư mục có thể vừa mới tạo)
+  if (chromeLink && (r.updated || []).some((f) => /^browser-extension\//.test(f))) { try { chromeLink.writeLink(); } catch { /* phụ */ } }
   if (files || (r.catalog && (r.catalog.updated || r.catalog.defaultModel))) {
     // Codex chạy ngầm đọc công cụ / danh sách model lúc khởi động → đang rảnh thì tắt để lượt sau dùng bản mới
     if (codexServer && !codexServer.active) codexServer.stop();
@@ -907,6 +911,11 @@ app.whenReady().then(() => {
   youtubeReferer();
   createWindow();
   setTimeout(() => sched.start(), 8000); // để Codex / Gateway kịp sẵn sàng, rồi chạy bù lượt lỡ
+  chromeLink = new ChromeLink({ onChat: (c) => chat.importChrome(c), log: (t) => console.warn(t) });
+  chromeLink.listen().then(() => {
+    // thư mục extension được tạo sau khi mở app (cài SIMI, cập nhật) → kiểm tra lại định kỳ, thiếu file thì ghi
+    setInterval(() => { try { if (!fs.existsSync(chromeLink.linkFile())) chromeLink.writeLink(); } catch { /* phụ */ } }, 5 * 60 * 1000).unref();
+  }).catch((e) => { console.warn('Không mở được cổng nhận chat từ SIMI cho Chrome:', e.message); chromeLink = null; });
   browserPane = new BrowserPane({ getWindow: () => win, emit, connFile: path.join(app.getPath('userData'), 'browser-pane.json') });
   // việc của Văn phòng (`codex exec`) cũng dùng Trình duyệt SIMI cạnh khung chat, không bật Chrome SIMI riêng
   simi.setExecExtra(() => browserMcp());
@@ -920,7 +929,7 @@ app.whenReady().then(() => {
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0 && store) createWindow(); });
 
 app.on('before-quit', () => { quitting = true; try { if (chat) chat.flushRunning(); } catch { /* đang tắt */ } });
-app.on('will-quit', () => { if (browserPane) browserPane.stop(); if (sched) sched.stop(); if (tray) { tray.destroy(); tray = null; } });
+app.on('will-quit', () => { if (chromeLink) chromeLink.stop(); if (browserPane) browserPane.stop(); if (sched) sched.stop(); if (tray) { tray.destroy(); tray = null; } });
 app.on('window-all-closed', () => {
   if (running) running.ac.abort();
   if (chat) for (const id of [...chat.running.keys()]) chat.stop(id);
