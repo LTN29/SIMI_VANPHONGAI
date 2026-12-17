@@ -944,6 +944,42 @@
     return U.el('button', { class: 'linkbtn small', title: tip, onclick: () => window.vp.chat.openTurnsLog().catch(() => {}) }, `${m.requests} request`);
   }
 
+  // 🖼 ảnh công cụ tạo, lưu trên kho ảnh Gateway: bản xem trước tải có xác thực qua vpimg://media/<id> (không có file
+  // trong outputs); bấm "Tải bản gốc" / "Tải bản nhẹ" mới lưu file vào thư mục outputs của đoạn chat.
+  const sizeText = (n) => (!n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  function mediaCard(x) {
+    const { el } = U;
+    const tid = C.cur ? C.cur.id : '';
+    const img = el('img', { class: 'thumb', alt: 'Ảnh đã tạo' });
+    img.decoding = 'async';
+    img.addEventListener('load', () => { if (!x._shown) { x._shown = true; window.vp.chat.mediaShown(tid, x.id).catch(() => {}); } }, { once: true });
+    img.addEventListener('error', () => img.replaceWith(el('span', { class: 'fchip', text: 'Chưa tải được ảnh từ Gateway' })), { once: true });
+    img.src = 'vpimg://media/' + x.id;
+    const saved = x.saved || {};
+    let card = null;
+    const dl = (variant, label, size) => (saved[variant]
+      ? el('span', {}, el('button', { class: 'linkbtn small', text: 'Mở ' + label, onclick: () => window.vp.chat.openFile(saved[variant]) }), ' · ',
+        el('button', { class: 'linkbtn small', text: 'Mở thư mục', onclick: () => window.vp.chat.showFile(saved[variant]) }))
+      : el('button', { class: 'btn mini', text: `Tải ${label}${size ? ' (' + sizeText(size) + ')' : ''}`, title: variant === 'original' ? 'Ảnh gốc đầy đủ chất lượng, lưu vào thư mục outputs của đoạn chat' : 'Bản JPEG / PNG nhẹ để gửi Zalo, Facebook…', onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; b.textContent = 'Đang tải…';
+        try {
+          const r = await window.vp.chat.mediaSave(tid, x.id, variant);
+          x.saved = { ...(x.saved || {}), [variant]: r.path };
+          U.toast(`Đã lưu ${label} vào thư mục outputs${r.verified ? ' (khớp mã kiểm tra)' : ''}`);
+          if (card) card.replaceWith(mediaCard(x));
+        } catch (err) { b.disabled = false; b.textContent = `Tải ${label}`; U.toast(U.cleanErr(err), true); }
+      } }));
+    const check = x.check && (x.check.ok === true || x.check.ok === false)
+      ? el('span', { class: 'mcheck' + (x.check.ok ? '' : ' bad'), text: x.check.ok ? 'Tự kiểm tra: đạt' : 'Tự kiểm tra: chưa đạt', title: x.check.notes || '' }) : null;
+    card = el('div', { class: 'mfile img mmedia' },
+      el('span', { class: 'mprev', title: 'Ảnh lưu trên Gateway – tải bản gốc / bản nhẹ bằng nút bên cạnh' }, img),
+      el('div', { class: 'fmeta' },
+        el('b', { text: (x.width && x.height ? `${x.width}×${x.height}` : 'Ảnh') + (x.bytes ? ' · ' + sizeText(x.bytes) : '') }),
+        check,
+        el('span', { class: 'mdl' }, dl('original', 'bản gốc', x.bytes), ' ', dl('light', 'bản nhẹ', x.lightBytes))));
+    return card;
+  }
+
   function botMsg(m) {
     const { el, icon } = U;
     const a = (m.agentId && U.agentById(m.agentId)) || agentOf(C.cur);
@@ -980,6 +1016,7 @@
         el('div', { class: 'fmeta' }, el('b', { text: f.name, title: f.path }),
           el('span', {}, el('button', { class: 'linkbtn small', text: 'Mở', onclick: () => window.vp.chat.openFile(f.path) }), ' · ', el('button', { class: 'linkbtn small', text: 'Mở thư mục', onclick: () => window.vp.chat.showFile(f.path) })))))));
     }
+    if (m.media && m.media.length) body.append(el('div', { class: 'mfiles' }, m.media.map((x) => mediaCard(x))));
     if (m.error) body.append(el('div', { class: 'merr' + (m.status === 'stopped' ? ' stopped' : '') }, el('span', { text: m.error }),
       m.status !== 'stopped' && /SIMI|Codex|key/i.test(m.error) ? el('button', { class: 'btn mini', text: 'Mở Kết nối', onclick: () => U.openAccounts() }) : null));
     const txt = blocks.filter((b) => b.kind === 'text').map((b) => b.text).join('\n\n');
@@ -1629,6 +1666,7 @@
     if (e.ev === 'start') { msgs.push(e.user, e.message); renderMain(2); renderSide(); return; }
     const m = msgs[msgs.length - 1]; if (!m || m.role !== 'assistant') return;
     if (e.ev === 'blocks') m.blocks = e.blocks;
+    if (e.ev === 'media') m.media = e.media;
     if (e.ev === 'done') { Object.assign(m, e.message); if (e.title) C.cur.title = e.title; }
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => paintLast(m, e.ev === 'done'));

@@ -487,3 +487,10 @@
 .ch-item .chmark.new::after { content: ""; position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 1.5px solid var(--panel); }
 .ch-item.unread .tt { color: var(--text); font-weight: 600; }
 .csteps-more { padding: 4px 10px; font-size: 12px; color: var(--cmeta); }
+/* ảnh công cụ tạo (kho ảnh Gateway): xem trước + nút tải bản gốc / bản nhẹ */
+.mmedia { align-items: flex-start; }
+.mmedia .mprev img.thumb { max-width: 240px; max-height: 240px; border-radius: 8px; display: block; }
+.mmedia .fmeta { display: flex; flex-direction: column; gap: 6px; }
+.mmedia .mdl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mmedia .mcheck { font-size: 12px; color: #1a7f37; }
+.mmedia .mcheck.bad { color: var(--warn, #b45309); }

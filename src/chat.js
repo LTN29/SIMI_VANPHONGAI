@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const simi = require('./simi');
+const { MEDIA_ID, dirKey } = require('./media-cache');
 const { computerUseStatus, computerGuide } = require('./computer-use');
 const { vietFonts } = require('./sys');
 const xt = require('./ext-tools');
@@ -72,7 +73,7 @@ const CHAT_GUIDE = [
   'Ưu tiên tốc độ: việc chỉ cần chữ (dịch, tóm tắt, viết lại, soạn thảo, giải thích, trả lời câu hỏi) thì trả lời thẳng ngay trong chat ở 1 lượt – không mở skill, không chạy lệnh, không tìm file, không tạo file trừ khi người dùng yêu cầu file. Ảnh và PDF đính kèm: đọc trực tiếp, không chạy OCR bằng script.',
   'Tìm web, đọc trang công khai, tạo / sửa ảnh, chép lời file ghi âm / video: gọi thẳng công cụ MCP simi_browser web_search / web_fetch / image_generate / audio_transcribe (mỗi việc 1 lần gọi, chạy ngoài sandbox) thay cho tự chạy khối lệnh trong skill hay tự viết code; chỉ dùng khối lệnh khi phiên không có các công cụ này.',
   'Tạo ảnh: image_generate tự chọn model ảnh theo model chat người dùng đang chọn (GPT → gpt-image, Gemini → Gemini). Muse (công cụ muse_image, skill muse-tao-anh) CHỈ dùng khi người dùng chọn skill Muse hoặc ghi đích danh chữ "Muse"; image_generate lỗi thì báo người dùng, không tự chuyển sang Muse.',
-  'image_generate: sửa ảnh đổi màu sản phẩm / thay nền / tách nền → task recolor / background / remove_background kèm source_path (prompt chỉ cần tả phần đổi); chữ, logo phải giữ nguyên hoặc phải in đúng → keep_text. Kết quả có check = công cụ đã tự kiểm tra chữ / logo / bố cục: KHÔNG mở lại ảnh để xem, báo check.notes trong 1 câu; check.ok=false thì nói chỗ chưa đạt và hỏi có làm lại không. Bản nháp xem nhanh → tier preview; bản in / đăng chính thức → tier final; người dùng xin nhiều phương án → variants.',
+  'image_generate: sửa ảnh đổi màu sản phẩm / thay nền / tách nền → task recolor / background / remove_background kèm source_path (prompt chỉ cần tả phần đổi); chữ, logo phải giữ nguyên hoặc phải in đúng → keep_text. Kết quả có check = công cụ đã tự kiểm tra chữ / logo / bố cục: KHÔNG mở lại ảnh để xem, báo check.notes trong 1 câu; check.ok=false thì nói chỗ chưa đạt và hỏi có làm lại không. Bản nháp xem nhanh → tier preview; bản in / đăng chính thức → tier final; người dùng xin nhiều phương án → variants. Kết quả storage gateway: app Văn Phòng AI tự hiện ảnh + nút tải bản gốc / bản nhẹ ngay dưới câu trả lời – KHÔNG chép show hay link vào câu trả lời, không tự tải ảnh về; sửa tiếp ảnh đó thì truyền source_media_id = id.',
   'Tạo file Word / Excel / PDF / CSV / HTML từ nội dung bạn soạn (báo cáo, hợp đồng, công văn, bảng tính, danh sách…): gọi vp_browser document_create (viết nội dung Markdown: # tiêu đề, bảng | cột | cột |; đuôi path quyết định định dạng) – chạy trong app, không cần Python, tiếng Việt chuẩn. KHÔNG tự viết script python-docx / openpyxl / reportlab / zipfile / PowerShell để tạo file mới, không kiểm tra Python trước. Chỉ dùng script khi phải sửa file có sẵn giữ nguyên định dạng, hoặc cần công thức / mẫu Excel riêng.',
   'Link Excel / Word / PowerPoint / PDF trên SharePoint, OneDrive, Google Sheets / Docs / Slides: gọi ngay vp_browser browser_doc {url} – 1 lần gọi là mở trang ở trình duyệt cạnh khung chat cho người dùng thấy và trả luôn toàn bộ nội dung file; đọc xong trả lời thẳng. Không cuộn / bấm đọc từng ô trên trang, không tự bấm Tải xuống, không dùng web_fetch hay lệnh tải (link cần phiên đăng nhập của trình duyệt cạnh chat). Công cụ báo cần đăng nhập thì nhờ người dùng đăng nhập ở trình duyệt cạnh chat rồi gọi lại.',
   'Chỉnh ảnh có sẵn mà phải giữ đúng chi tiết (làm nét, chỉnh sáng / màu, cắt, xoay, xoá / viết lại chữ, logo bị mờ, che vùng, chèn logo): dùng simi_browser image_retouch (vài giây, chạy trên máy), không dùng model tạo ảnh (vẽ lại cả ảnh, chậm, sai chi tiết) và không tự viết script Python.',
@@ -202,6 +203,7 @@ class ChatStore {
         status: msg.status, fast: !!msg.fast, requests: msg.requests || 0, steps, seconds: Math.round((msg.ms || 0) / 100) / 10,
         tokensIn: msg.tokensIn || 0, tokensCached: msg.tokensCached || 0, tokensOut: msg.tokensOut || 0,
         lastRequestTokens: (msg.usage && msg.usage.inputTokens) || 0,
+        ...turnTiming(t, msg),
       }) + '\n');
     } catch { /* phụ */ }
   }
@@ -459,6 +461,49 @@ function shrinkImage(file) {
   } catch { return file; }
 }
 // báo cho công cụ tạo ảnh (image_generate) biết model chat người dùng ĐANG chọn → ảnh đi theo đúng hãng (GPT / Gemini…)
+// 📊 lượt có công cụ: tách thời gian AI ngoài công cụ / công cụ, mức suy nghĩ thực tế (Codex ghi trong phiên), số đo công cụ ảnh
+const NON_TOOL_STEP = new Set(['think', 'plan']);
+function turnTiming(t, msg) {
+  const steps = (msg.blocks || []).filter((b) => b.kind === 'step' && !NON_TOOL_STEP.has(b.sk) && Number.isFinite(b.ms));
+  if (!steps.length && !msg.effortSent && !msg.effortActual && !(msg.media && msg.media.length)) return {};
+  const toolMs = steps.reduce((n, b) => n + b.ms, 0);
+  return {
+    effortChat: t.effort || '', effortSent: msg.effortSent || null, effortActual: msg.effortActual || null,
+    ...(msg.startMs !== undefined ? { startMs: msg.startMs } : {}),
+    toolMs, aiMs: Math.max(0, (msg.ms || 0) - toolMs),
+    ...(msg.imageStats ? { image: msg.imageStats } : {}),
+    ...(msg.media && msg.media.length ? { media: msg.media.length, previewShownMs: msg.previewShownMs ?? null } : {}),
+  };
+}
+// mức suy nghĩ Codex THỰC SỰ dùng cho lượt (turn_context.effort trong file phiên) – có thể khác mức app gửi
+const rolloutCache = new Map();
+function rolloutEffort(threadId) {
+  if (!threadId) return null;
+  try {
+    let file = rolloutCache.get(threadId);
+    if (!file || !fs.existsSync(file)) {
+      file = null;
+      const root = path.join(codexHome(), 'sessions');
+      for (let d = 0; d < 45 && !file; d++) {
+        const day = new Date(Date.now() - d * 86400000);
+        const dir = path.join(root, String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'));
+        let names = []; try { names = fs.readdirSync(dir); } catch { continue; }
+        const hit = names.find((n) => n.endsWith(threadId + '.jsonl'));
+        if (hit) file = path.join(dir, hit);
+      }
+      if (!file) return null;
+      rolloutCache.set(threadId, file);
+    }
+    const size = fs.statSync(file).size; const len = Math.min(size, 1024 * 1024);
+    const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, size - len); fs.closeSync(fd);
+    const lines = buf.toString('utf8').split('\n').filter((l) => l.includes('"turn_context"'));
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try { const p = JSON.parse(lines[i]).payload || {}; return p.effort || (p.collaboration_mode && p.collaboration_mode.settings && p.collaboration_mode.settings.reasoning_effort) || null; } catch { /* dòng bị cắt */ }
+    }
+  } catch { /* phụ */ }
+  return null;
+}
+
 // 🖼️ yêu cầu ảnh rõ ràng (tạo / sửa ảnh): model chỉ cần gọi image_generate với prompt tốt → lượt đó suy nghĩ "low"
 // khi người dùng chưa tự chọn mức suy nghĩ, mức mặc định của model cao hơn low và model có mức low (danh sách model).
 // turn/start của Codex giữ mức suy nghĩ cho các lượt sau → lượt kế tiếp không phải việc ảnh thì đặt lại mức mặc định.
@@ -908,7 +953,8 @@ function responseFor(method, p, choice, block) {
 }
 
 class ChatEngine {
-  constructor({ userData, getConfig, emit, defaultDir, hiddenDirs = () => [], codex, extraConfig = () => ({}), getSecret = () => '', openUrl = null }) {
+  constructor({ userData, getConfig, emit, defaultDir, hiddenDirs = () => [], codex, extraConfig = () => ({}), getSecret = () => '', openUrl = null, media = null }) {
+    this.media = media; // kho ảnh Gateway (media-cache.js): xem trước có xác thực, tải bản gốc / bản nhẹ khi bấm
     this.openUrl = openUrl; // mở link ở trình duyệt cạnh khung chat (app tự mở ngay, không chờ model)
     this.extraConfig = extraConfig; // cấu hình Codex thêm cho mỗi phiên (MCP điều khiển máy tính)
     this.getSecret = getSecret;     // API key người dùng nhập (Claude / OpenAI / Gemini API)
@@ -1390,7 +1436,8 @@ class ChatEngine {
     return new Promise((resolve) => {
       let done = false; let lastSave = 0; let emitTimer = null;
       const items = new Map(); // id bước của Codex → block
-      const run = { threadId: id, title: t.title, t, msg, codexId: null, turnId: null, stopped: false };
+      const run = { threadId: id, title: t.title, t, msg, codexId: null, turnId: null, stopped: false, emit, dirKey: dirKey(dir) };
+      this._watchLive();
       const emitBlocks = (now) => {
         const go = () => { emitTimer = null; emit({ ev: 'blocks', blocks: msg.blocks }); if (Date.now() - lastSave > SAVE_EVERY_MS) { lastSave = Date.now(); this._safeSave(t); } };
         if (now) { clearTimeout(emitTimer); go(); } else if (!emitTimer) emitTimer = setTimeout(go, msg.blocks.length > 40 ? 300 : 60);
@@ -1414,6 +1461,7 @@ class ChatEngine {
         this._computer(run, false);
         this.running.delete(id);
         msg.files = collectFiles(dir, before, t0, msg.blocks);
+        msg.effortActual = rolloutEffort(run.codexId);
         if (msg.blocks.some((b) => b.kind === 'step' && isCU(b.server) && BROWSER_HOST.test(b.output || ''))) {
           msg.blocks.push({ kind: 'note', text: 'Công cụ trình duyệt báo thiếu browser access host. Lỗi này không chứng minh plugin Windows Computer Use bị hỏng. Kiểm tra runtime OpenAI trong 🧰 Công cụ; thao tác cửa sổ Windows dùng node_repl + @oai/sky, chỉ đọc trang có thể dùng Trình duyệt SIMI.' });
         }
@@ -1431,7 +1479,10 @@ class ChatEngine {
         else {
           const st = stepFromItem(it); if (!st) return;
           block = { ...st, id: it.id, kind: 'step' };
+          if (it.type === 'mcpToolCall' && it.tool === 'image_generate') run.imageBusy = it.status === 'inProgress';
           if (it.type === 'mcpToolCall' && it.status !== 'inProgress') this._toolResult(t.id, it, block);
+          if (block.media) this._addMedia(run, block.media);
+          if (block.imageStats) msg.imageStats = block.imageStats;
         }
         const old = items.get(it.id);
         // đo thời gian từng bước (lúc bắt đầu → lúc xong) để biết 1 lượt chậm vì công cụ nào hay vì model nghĩ lâu
@@ -1443,6 +1494,7 @@ class ChatEngine {
       };
       const onNote = (method, p) => {
         if (!run.codexId || p.threadId !== run.codexId) { if (method === 'serverRequest/resolved') this._onResolved(p); return; }
+        if (msg.startMs === undefined) msg.startMs = Date.now() - t0; // app gửi → Codex báo sự kiện đầu tiên (mở phiên, MCP…)
         if (run.turnId && p.turnId && p.turnId !== run.turnId) return;
         switch (method) {
           case 'item/started': case 'item/completed':
@@ -1558,6 +1610,7 @@ class ChatEngine {
           ...ments.filter((m) => m.kind === 'plugin').map((m) => ({ type: 'mention', name: m.name, path: `plugin://${m.id}` }))];
         noteChatModel(set.model);
         const te = turnEffort(t, set.effort, set.model, text, atts);
+        msg.effortSent = te.effort || set.effort || null;
         const r = await req('turn/start', { threadId: t.codexThread, input, cwd: dir, model: set.model, effort: te.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
         if (!!t.lightEffort !== te.light) { t.lightEffort = te.light; this.store.save(t); }
         run.turnId = r.turn && r.turn.id;
@@ -1735,6 +1788,8 @@ class ChatEngine {
               const st = stepFromItem({ ...it, type: 'mcpToolCall' }); if (!st) return;
               const block = { ...st, id: it.id, kind: 'step' };
               if (it.status !== 'inProgress') this._toolResult(t.id, it, block);
+              if (block.media) this._addMedia({ msg, emit }, block.media);
+              if (block.imageStats) msg.imageStats = block.imageStats;
               const old = steps.get(it.id);
               if (old) msg.blocks[msg.blocks.indexOf(old)] = block; else msg.blocks.push(block);
               steps.set(it.id, block);
@@ -1767,6 +1822,21 @@ class ChatEngine {
     const content = flat(it.result && it.result.content);
     const text = content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
     if (text && !block.output) block.output = text.slice(0, 1500);
+    // ảnh lưu trên kho Gateway: giữ ID + kích thước / dung lượng + kết quả tự kiểm tra để hiện thẻ ảnh (không có file trong outputs)
+    if (text && it.tool === 'image_generate') {
+      try {
+        const r = JSON.parse(text);
+        if (r && r.ok && r.storage === 'gateway') {
+          const list = Array.isArray(r.variants) && r.variants.length ? r.variants : [r];
+          const pick = (c) => (c ? { ok: c.ok, notes: String(c.notes || c.skipped || '').slice(0, 300) } : null);
+          block.media = list.filter((v) => v && MEDIA_ID.test(v.id || '')).map((v) => ({
+            id: v.id, width: v.width || 0, height: v.height || 0, bytes: v.bytes || 0, previewBytes: v.preview_bytes || null,
+            lightBytes: v.light_bytes || null, sha256: v.sha256 || '', check: pick(v.check || (list.length === 1 ? r.check : null)),
+          }));
+        }
+        if (r && r.timings) block.imageStats = { storage: r.storage || 'local', draw_ms: r.timings.draw_ms ?? null, check_ms: r.timings.check_ms ?? null, store_ms: r.timings.store_ms ?? r.timings.save_ms ?? null, total_ms: r.timings.total_ms ?? null, ...(r.store_error ? { store_error: String(r.store_error).slice(0, 160) } : {}) };
+      } catch { /* kết quả không phải JSON */ }
+    }
     const img = content.filter((c) => c.type === 'image' && c.data).pop();
     if (img) {
       try {
@@ -1774,6 +1844,78 @@ class ChatEngine {
         block.shot = this.saveUpload(threadId, 'man-hinh.' + ext, Buffer.from(img.data, 'base64'));
       } catch { /* bỏ qua ảnh hỏng */ }
     }
+  }
+
+  // ---------- 🖼 ảnh trên kho Gateway: thẻ ảnh trong đoạn chat ----------
+  _addMedia(run, list) {
+    const msg = run.msg; msg.media = msg.media || [];
+    let changed = false;
+    for (const m of list || []) {
+      if (!m || !MEDIA_ID.test(m.id || '')) continue;
+      const old = msg.media.find((x) => x.id === m.id);
+      if (old) { for (const k of Object.keys(m)) if (m[k] !== undefined && m[k] !== null && k !== 'live') old[k] = m[k]; changed = true; continue; }
+      msg.media.push({ ...m, linkAt: Date.now() }); changed = true;
+    }
+    if (changed && run.emit) run.emit({ ev: 'media', media: msg.media });
+  }
+
+  // phương án ảnh xong trước (công cụ ảnh ghi sổ simi-image-live.jsonl) → hiện ngay, không chờ cả lượt / các phương án khác
+  _watchLive() {
+    if (this._liveFile) return;
+    const file = this._liveFile = path.join(codexHome(), 'logs', 'simi-image-live.jsonl');
+    let offset = 0; try { offset = fs.statSync(file).size; } catch { offset = 0; }
+    this._readLive = () => {
+      let st; try { st = fs.statSync(file); } catch { return; }
+      if (st.size < offset) offset = 0; // file vừa xoay vòng
+      if (st.size === offset) return;
+      let buf;
+      try { const fd = fs.openSync(file, 'r'); buf = Buffer.alloc(st.size - offset); fs.readSync(fd, buf, 0, buf.length, offset); fs.closeSync(fd); } catch { return; }
+      offset = st.size;
+      for (const line of buf.toString('utf8').split('\n')) { let e; try { e = JSON.parse(line); } catch { continue; } this._onLive(e); }
+    };
+    try { fs.watchFile(file, { interval: 400, persistent: false }, () => this._readLive()); } catch { /* không theo dõi được thì chờ kết quả công cụ */ }
+  }
+  _onLive(e) {
+    if (!e || !MEDIA_ID.test(e.id || '')) return;
+    const runs = [...this.running.values()].filter((r) => r && r.msg && !r.fast && !r.pending);
+    for (const r of runs) if (!r.dirKey && r.t) r.dirKey = dirKey(this.dirOf(r.t));
+    let run = runs.find((r) => (e.dirs || []).includes(r.dirKey));
+    if (!run) { const busy = runs.filter((r) => r.imageBusy); if (busy.length === 1) run = busy[0]; }
+    if (!run) return;
+    this._addMedia(run, [{ id: e.id, width: e.width || 0, height: e.height || 0, bytes: e.bytes || 0, previewBytes: e.preview_bytes || null, lightBytes: e.light_bytes || null, sha256: e.sha256 || '' }]);
+  }
+
+  // giao diện báo đã hiện bản xem trước → đo từ lúc app có link tới lúc hiện (ghi vào _turns.log)
+  mediaShown(threadId, id) {
+    // lượt đang chạy: số đo nằm trên chính tin nhắn đang chạy (lưu cùng lượt, ghi vào _turns.log lúc xong)
+    const run = this.running.get(threadId);
+    const t = run && run.t ? run.t : this.store.get(threadId); if (!t) return null;
+    const list = run && run.msg ? [run.msg, ...t.messages.slice().reverse()] : t.messages.slice().reverse();
+    for (const m of list) {
+      const x = (m.media || []).find((y) => y.id === id);
+      if (!x) continue;
+      if (x.shownMs === undefined && x.linkAt) {
+        x.shownMs = Date.now() - x.linkAt;
+        if (m.previewShownMs === undefined) m.previewShownMs = x.shownMs;
+        if (!this.running.has(threadId)) this._safeSave(t);
+      }
+      return x.shownMs ?? null;
+    }
+    return null;
+  }
+
+  // người dùng bấm tải bản gốc / bản nhẹ → lúc này mới ghi file vào thư mục outputs của đoạn chat
+  async saveMedia(threadId, id, variant) {
+    if (!this.media) throw new Error('App chưa sẵn sàng tải ảnh từ Gateway');
+    const run = this.running.get(threadId);
+    const t = run && run.t ? run.t : this.store.get(threadId); if (!t) throw new Error('Không tìm thấy đoạn chat');
+    let entry = null;
+    for (const m of [...t.messages, ...(run && run.msg ? [run.msg] : [])]) { const x = (m.media || []).find((y) => y.id === id); if (x) entry = x; }
+    if (!entry) throw new Error('Ảnh không thuộc đoạn chat này');
+    const r = await this.media.saveTo(id, variant, path.join(this.dirOf(t), 'outputs'), { expectSha256: entry.sha256 });
+    entry.saved = { ...(entry.saved || {}), [variant]: r.path };
+    if (!this.running.has(threadId)) this._safeSave(t);
+    return r;
   }
 
   // ---------- công cụ: Computer Use, trình duyệt SIMI, plugin, MCP ----------

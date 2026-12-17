@@ -18,6 +18,7 @@ const { CodexAppServer } = require('./codex-server');
 const { Updater, newer } = require('./updater');
 const { LobbyClient } = require('./lobby-client');
 const { ImageCache, ID: IMG_ID } = require('./lobby-images');
+const { MediaCache } = require('./media-cache');
 const { hideSimiTask } = require('./simi-task');
 const { refreshPath } = require('./sys');
 const connectors = require('./connectors');
@@ -47,6 +48,7 @@ let notifiedUpdate = '';  // phiên bản đã báo
 let simiUpdating = null;  // cập nhật SIMI đang chạy
 let lobby = null;         // Sảnh online trên SIMI Gateway
 let lobbyImages = null;   // bộ đệm ảnh chat Sảnh
+let mediaImages = null;   // ảnh công cụ tạo, lưu trên kho ảnh Gateway (xem trước có xác thực)
 let lobbyDnd = false;     // trạng thái "Tập trung" trong Sảnh: không bật thông báo tin nhắn / nhắc tên
 let sched = null;         // ⏰ tác vụ đã lên lịch
 let tray = null;          // biểu tượng khay hệ thống khi app chạy nền cho tác vụ đã lên lịch
@@ -704,6 +706,9 @@ function registerIpc() {
   handle('chat:openFile', (p) => { if (!canOpenChatFile(p)) throw new Error('Không được phép'); return shell.openPath(p); });
   handle('chat:showFile', (p) => { if (canOpenChatFile(p)) shell.showItemInFolder(p); });
   handle('chat:warm', () => (chat ? chat.warm() : false));
+  // ảnh trên kho Gateway: bấm tải mới lưu file (thư mục outputs của đoạn chat); báo đã hiện bản xem trước để đo thời gian
+  handle('chat:mediaSave', (threadId, id, variant) => chat.saveMedia(String(threadId), String(id), variant === 'light' ? 'light' : 'original'));
+  handle('chat:mediaShown', (threadId, id) => chat.mediaShown(String(threadId), String(id)));
   handle('chat:openTurnsLog', () => { const f = chat.store.turnLogPath(); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); return shell.openPath(f); });
   // chỉ mở thư mục dự án đã lưu hoặc thư mục của một đoạn chat có trong app
   handle('chat:openDir', (d) => {
@@ -867,7 +872,13 @@ app.whenReady().then(() => {
     idle: () => powerMonitor.getSystemIdleTime() >= 180,
   });
   updater.start();
-  chat = new ChatEngine({ userData: app.getPath('userData'), getConfig: () => store.getConfig(), emit, defaultDir: chatDir, hiddenDirs: () => [workDir()], codex: codexServer, openUrl: (u) => { if (!browserPane || store.getConfig().builtinBrowser === false) return false; browserPane.call('browser_open', { url: u, max_chars: 200 }).catch(() => {}); return true; }, extraConfig: () => ({ ...computerMcp(), ...browserMcp(), ...connectorsMcp() }), getSecret: (n) => store.getSecret(n) });
+  // ảnh công cụ tạo nằm trên kho ảnh Gateway: tiến trình chính tải bằng key của máy (giao diện không cầm key)
+  mediaImages = new MediaCache({
+    dir: path.join(app.getPath('userData'), 'media-cache'),
+    getGateway: () => simi.gatewayOrigin(simi.readCodexConfig().baseUrl || store.getConfig().simiGateway || ''),
+    getAuth: () => simi.gatewayAuth(),
+  });
+  chat = new ChatEngine({ media: mediaImages, userData: app.getPath('userData'), getConfig: () => store.getConfig(), emit, defaultDir: chatDir, hiddenDirs: () => [workDir()], codex: codexServer, openUrl: (u) => { if (!browserPane || store.getConfig().builtinBrowser === false) return false; browserPane.call('browser_open', { url: u, max_chars: 200 }).catch(() => {}); return true; }, extraConfig: () => ({ ...computerMcp(), ...browserMcp(), ...connectorsMcp() }), getSecret: (n) => store.getSecret(n) });
   sched = new Scheduler({ dir: app.getPath('userData'), emit, runTask: runScheduled, notify: notifyScheduled });
   lobby = new LobbyClient({
     getAuth: () => simi.gatewayAuth(),
@@ -894,6 +905,14 @@ app.whenReady().then(() => {
   protocol.handle('vpimg', async (req) => {
     const u = new URL(req.url);
     const id = u.pathname.replace(/^\/+/, '');
+    // vpimg://media/<id> – bản xem trước ảnh công cụ tạo (kho ảnh Gateway)
+    if (u.hostname === 'media') {
+      try {
+        const r = await mediaImages.get(id, 'preview');
+        if (r.status !== 200) return new Response('', { status: r.status || 404 });
+        return new Response(r.data, { status: 200, headers: { 'content-type': r.type, 'cache-control': 'max-age=31536000, immutable' } });
+      } catch { return new Response('', { status: 502 }); }
+    }
     try {
       const r = await lobbyImages.get(id, u.searchParams.get('t') === '1');
       if (r.status !== 200) return new Response('', { status: r.status || 404 });

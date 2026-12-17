@@ -6,6 +6,8 @@
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+      // ảnh markdown (![](…)): app hiện ảnh bằng thẻ ảnh / thẻ file bên dưới câu trả lời → không in chữ "![](…)"
+      .replace(/!\[[^\]]*\]\([^)\s]*\)/g, '')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<span class="md-link" title="$2">$1</span>');
   }
   function render(md) {

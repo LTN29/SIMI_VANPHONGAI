@@ -131,6 +131,8 @@ contextBridge.exposeInMainWorld('vp', {
     showFile: (p) => ipcRenderer.invoke('chat:showFile', p),
     openTurnsLog: () => ipcRenderer.invoke('chat:openTurnsLog'),
     warm: () => ipcRenderer.invoke('chat:warm'),
+    mediaSave: (threadId, id, variant) => ipcRenderer.invoke('chat:mediaSave', threadId, id, variant),
+    mediaShown: (threadId, id) => ipcRenderer.invoke('chat:mediaShown', threadId, id),
     openDir: (d) => ipcRenderer.invoke('chat:openDir', d),
     pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   },
