@@ -908,7 +908,8 @@ app.whenReady().then(() => {
     // vpimg://media/<id> – bản xem trước ảnh công cụ tạo (kho ảnh Gateway)
     if (u.hostname === 'media') {
       try {
-        const r = await mediaImages.get(id, 'preview');
+        const v = u.searchParams.get('v');
+        const r = await mediaImages.get(id, v === 'light' || v === 'original' ? v : 'preview');
         if (r.status !== 200) return new Response('', { status: r.status || 404 });
         return new Response(r.data, { status: 200, headers: { 'content-type': r.type, 'cache-control': 'max-age=31536000, immutable' } });
       } catch { return new Response('', { status: 502 }); }

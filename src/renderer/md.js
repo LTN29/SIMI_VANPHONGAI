@@ -8,6 +8,8 @@
       .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
       // ảnh markdown (![](…)): app hiện ảnh bằng thẻ ảnh / thẻ file bên dưới câu trả lời → không in chữ "![](…)"
       .replace(/!\[[^\]]*\]\([^)\s]*\)/g, '')
+      // link ảnh trên kho Gateway (…/v1/media/i/<id>/<loại>?…) → bấm được: bản gốc / bản nhẹ thì tải, xem trước thì phóng to
+      .replace(/\[([^\]]+)\]\((?:https?:\/\/[^)\s]*)?\/v1\/media\/i\/([A-Za-z0-9_-]{24})\/(original|light|preview)[^)\s]*\)/g, '<span class="md-link md-media" data-media="$2" data-v="$3" title="Bấm để tải / xem ảnh">$1</span>')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<span class="md-link" title="$2">$1</span>');
   }
   function render(md) {

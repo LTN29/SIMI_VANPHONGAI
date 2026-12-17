@@ -152,3 +152,23 @@ test('Markdown: không in chữ "![](…)" của ảnh (app hiện ảnh bằng 
   assert.match(html, /Xong rồi ạ\./);
   assert.match(html, /md-link/);
 });
+
+test('xem ảnh lớn: bản nhẹ được đệm đĩa (mở lại không gọi Gateway), bản gốc không đệm; link tải trong câu trả lời bấm được', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vpai-mv-'));
+  const g = fakeGateway();
+  const mc = new MediaCache({ dir: path.join(dir, 'cache'), getGateway: () => 'https://ai.simi.vn', getAuth: () => ({ key: 'k-team' }), fetchImpl: g.fetchImpl });
+  const l1 = await mc.get(ID1, 'light');
+  assert.equal(l1.status, 200);
+  assert.deepEqual(l1.data, LIGHT);
+  assert.equal((await mc.get(ID1, 'light')).cached, true);
+  await mc.get(ID1, 'original'); await mc.get(ID1, 'original');
+  assert.equal(g.calls.filter((c) => c.url.endsWith('/original')).length, 2, 'bản gốc không lưu vào bộ đệm');
+  // md.js: [Tải bản gốc](…/v1/media/i/<id>/original?e=…&s=…) → <span class="md-media" data-media data-v>
+  const win = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'md.js'), 'utf8'), { window: win });
+  const html = win.renderMd(`- [Tải bản gốc](https://ai.simi.vn/v1/media/i/${ID1}/original?e=1800000000&s=Ab_c-9) (hạn 7 ngày)\n- [Tải bản nhẹ](https://ai.simi.vn/v1/media/i/${ID1}/light?e=1&s=x)\n- [Trang khác](https://simi.vn/a)`);
+  assert.match(html, new RegExp(`<span class="md-link md-media" data-media="${ID1}" data-v="original"[^>]*>Tải bản gốc</span>`));
+  assert.match(html, /data-v="light"[^>]*>Tải bản nhẹ<\/span>/);
+  assert.match(html, /<span class="md-link" title="https:\/\/simi.vn\/a">Trang khác<\/span>/);
+  assert.doesNotMatch(html, /e=1800000000|s=Ab_c/, 'không lộ chữ ký link ra giao diện');
+});

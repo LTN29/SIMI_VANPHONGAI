@@ -59,7 +59,7 @@
       el('button', { class: 'ch-status', id: 'chStatus', onclick: () => U.openAccounts() }));
     const main = el('section', { class: 'ch-main' },
       el('header', { class: 'ch-head', id: 'chHead' }),
-      el('div', { class: 'ch-msgs', id: 'chMsgs' }),
+      el('div', { class: 'ch-msgs', id: 'chMsgs', onclick: onMsgsClick }),
       el('div', { class: 'ch-composer', id: 'chComposer' },
         el('div', { class: 'ch-drop', text: 'Thả ảnh hoặc file vào đây' }),
         el('div', { class: 'ch-atts', id: 'chAtts' }),
@@ -947,6 +947,122 @@
   // 🖼 ảnh công cụ tạo, lưu trên kho ảnh Gateway: bản xem trước tải có xác thực qua vpimg://media/<id> (không có file
   // trong outputs); bấm "Tải bản gốc" / "Tải bản nhẹ" mới lưu file vào thư mục outputs của đoạn chat.
   const sizeText = (n) => (!n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  // tải bản gốc / bản nhẹ (dùng chung cho thẻ ảnh, khung xem lớn và link trong câu trả lời)
+  async function saveMediaFile(x, variant, label) {
+    const tid = C.cur ? C.cur.id : '';
+    const r = await window.vp.chat.mediaSave(tid, x.id, variant);
+    x.saved = { ...(x.saved || {}), [variant]: r.path };
+    U.toast(`Đã lưu ${label} vào thư mục outputs${r.verified ? ' (khớp mã kiểm tra)' : ''}`);
+    return r;
+  }
+  function mediaById(id) {
+    for (const m of (C.cur && C.cur.messages) || []) { const x = (m.media || []).find((y) => y.id === id); if (x) return x; }
+    return { id };
+  }
+  // link "Tải bản gốc / Tải bản nhẹ" AI viết trong câu trả lời → bấm được
+  function onMsgsClick(e) {
+    const a = e.target.closest && e.target.closest('.md-media');
+    if (!a) return;
+    const x = mediaById(a.dataset.media); const v = a.dataset.v;
+    if (v === 'preview') { openMediaViewer(x); return; }
+    const label = v === 'light' ? 'bản nhẹ' : 'bản gốc';
+    saveMediaFile(x, v, label).catch((err) => U.toast(U.cleanErr(err), true));
+  }
+
+  // 🔍 xem ảnh lớn: mở bản nhẹ (≤2048 px, vài trăm KB) vừa khung; lăn chuột / bấm đúp / nút +− để phóng to, kéo để di chuyển;
+  // "Bản gốc" tải bản gốc đầy đủ để soi chi tiết. Esc hoặc bấm nền để đóng.
+  function openMediaViewer(x) {
+    const { el } = U;
+    document.querySelectorAll('.mv-viewer').forEach((n) => n.remove());
+    let scale = 1; let tx = 0; let ty = 0; let drag = null; let showing = 'light';
+    const img = el('img', { alt: 'Ảnh', draggable: 'false' });
+    img.src = 'vpimg://media/' + x.id; // bản xem trước đã đệm → hiện ngay
+    const load = (variant) => {
+      const hi = new Image(); hi.decoding = 'async';
+      hi.onload = () => {
+        if (showing !== variant) return;
+        img.src = hi.src; status();
+        if (variant === 'original') origBtn.textContent = 'Đang xem bản gốc';
+      };
+      hi.onerror = () => {
+        if (variant !== 'original') return;
+        U.toast('Chưa tải được bản gốc', true); showing = 'light'; origBtn.disabled = false; origBtn.textContent = 'Xem bản gốc';
+      };
+      hi.src = `vpimg://media/${x.id}?v=${variant}`;
+    };
+    const stage = el('div', { class: 'mv-stage' }, img);
+    const pct = el('span', { class: 'mv-pct' });
+    const full = () => x.width || img.naturalWidth || 1; // bề ngang ảnh gốc (px)
+    // cỡ "vừa khung" tính theo kích thước ảnh gốc → đổi xem trước → bản nhẹ → bản gốc không bị nhảy cỡ
+    const fit = () => {
+      const r = stage.getBoundingClientRect(); const w = full(); const h = x.height || img.naturalHeight || w;
+      const fw = Math.max(1, Math.min(r.width - 48, ((r.height - 24) * w) / h, w));
+      img.style.width = `${fw}px`; img.style.height = `${(fw * h) / w}px`; status();
+    };
+    const ratio = () => (img.clientWidth ? full() / img.clientWidth : 1); // cỡ thật / cỡ vừa khung
+    const status = () => { pct.textContent = `${Math.max(1, Math.round(((img.clientWidth || 1) * scale * 100) / full()))}%`; };
+    const apply = (smooth = true) => {
+      stage.classList.toggle('zoomed', scale > 1.001); stage.classList.toggle('instant', !smooth);
+      if (scale <= 1.001) { scale = 1; tx = 0; ty = 0; }
+      img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+      status();
+    };
+    const maxScale = () => Math.max(4, ratio() * 3);
+    const zoomAt = (next, cx = 0, cy = 0, smooth = true) => {
+      const s2 = Math.min(maxScale(), Math.max(1, next));
+      tx = cx - ((cx - tx) * s2) / scale; ty = cy - ((cy - ty) * s2) / scale; scale = s2; apply(smooth);
+    };
+    const center = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)]; };
+    stage.addEventListener('wheel', (e) => { e.preventDefault(); const [cx, cy] = center(e); zoomAt(scale * Math.exp(-e.deltaY * 0.0015), cx, cy, false); }, { passive: false });
+    // bấm ảnh: phóng to tại chỗ bấm / bấm lần nữa: về vừa khung; kéo: di chuyển; bấm nền tối (khi vừa khung): đóng
+    stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false, onImg: e.target === img }; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) drag.moved = true;
+      if (drag.moved && scale > 1.001) { stage.classList.add('dragging'); tx = drag.tx + e.clientX - drag.x; ty = drag.ty + e.clientY - drag.y; apply(false); }
+    });
+    stage.addEventListener('pointerup', (e) => {
+      const d = drag; drag = null; stage.classList.remove('dragging');
+      if (!d || d.moved) return;
+      if (scale > 1.001) { zoomAt(1); return; }
+      if (!d.onImg) { close(); return; }
+      const [cx, cy] = center(e); zoomAt(ratio() > 1.2 ? ratio() : 2, cx, cy); // ảnh lớn: về cỡ thật; ảnh nhỏ: ×2
+    });
+    stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('dragging'); });
+    const dlBtn = (variant, label, size) => el('button', { class: 'btn small', text: `Tải ${label}${size ? ' (' + sizeText(size) + ')' : ''}`, onclick: async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { await saveMediaFile(x, variant, label); b.textContent = `Đã tải ${label}`; } catch (err) { b.disabled = false; U.toast(U.cleanErr(err), true); }
+    } });
+    const origBtn = el('button', { class: 'btn small', text: 'Xem bản gốc', title: 'Tải bản gốc đầy đủ chất lượng để soi chi tiết (không lưu file)', onclick: (e) => {
+      showing = 'original'; e.currentTarget.disabled = true; e.currentTarget.textContent = 'Đang mở bản gốc…'; load('original');
+    } });
+    const close = () => { v.remove(); document.removeEventListener('keydown', key, true); window.removeEventListener('resize', fit); };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+      else if (e.key === '+' || e.key === '=') zoomAt(scale * 1.25);
+      else if (e.key === '-') zoomAt(scale / 1.25);
+      else if (e.key === '0') zoomAt(1);
+    };
+    const v = el('div', { class: 'mv-viewer', role: 'dialog', 'aria-label': 'Xem ảnh' },
+      stage,
+      el('div', { class: 'mv-bar' },
+        el('button', { class: 'btn small', text: '−', title: 'Thu nhỏ (phím -)', onclick: () => zoomAt(scale / 1.25) }),
+        pct,
+        el('button', { class: 'btn small', text: '+', title: 'Phóng to (phím +)', onclick: () => zoomAt(scale * 1.25) }),
+        el('button', { class: 'btn small', text: 'Vừa khung', title: 'Phím 0', onclick: () => zoomAt(1) }),
+        el('button', { class: 'btn small', text: '100%', title: 'Cỡ thật (bấm vào ảnh cũng được)', onclick: () => zoomAt(ratio()) }),
+        el('span', { class: 'mv-meta', text: (x.width && x.height ? `${x.width}×${x.height}` : '') + (x.bytes ? ' · ' + sizeText(x.bytes) : '') }),
+        origBtn, dlBtn('original', 'bản gốc', x.bytes), dlBtn('light', 'bản nhẹ', x.lightBytes),
+        el('button', { class: 'btn small', text: 'Đóng', title: 'Esc', onclick: close })));
+    img.addEventListener('load', () => { if (!x.width) fit(); else status(); });
+    document.body.append(v);
+    fit();
+    document.addEventListener('keydown', key, true);
+    window.addEventListener('resize', fit);
+    load('light');
+    apply();
+  }
+
   function mediaCard(x) {
     const { el } = U;
     const tid = C.cur ? C.cur.id : '';
@@ -963,16 +1079,14 @@
       : el('button', { class: 'btn mini', text: `Tải ${label}${size ? ' (' + sizeText(size) + ')' : ''}`, title: variant === 'original' ? 'Ảnh gốc đầy đủ chất lượng, lưu vào thư mục outputs của đoạn chat' : 'Bản JPEG / PNG nhẹ để gửi Zalo, Facebook…', onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = 'Đang tải…';
         try {
-          const r = await window.vp.chat.mediaSave(tid, x.id, variant);
-          x.saved = { ...(x.saved || {}), [variant]: r.path };
-          U.toast(`Đã lưu ${label} vào thư mục outputs${r.verified ? ' (khớp mã kiểm tra)' : ''}`);
+          await saveMediaFile(x, variant, label);
           if (card) card.replaceWith(mediaCard(x));
         } catch (err) { b.disabled = false; b.textContent = `Tải ${label}`; U.toast(U.cleanErr(err), true); }
       } }));
     const check = x.check && (x.check.ok === true || x.check.ok === false)
       ? el('span', { class: 'mcheck' + (x.check.ok ? '' : ' bad'), text: x.check.ok ? 'Tự kiểm tra: đạt' : 'Tự kiểm tra: chưa đạt', title: x.check.notes || '' }) : null;
     card = el('div', { class: 'mfile img mmedia' },
-      el('span', { class: 'mprev', title: 'Ảnh lưu trên Gateway – tải bản gốc / bản nhẹ bằng nút bên cạnh' }, img),
+      el('button', { class: 'mprev', title: 'Bấm để phóng to', onclick: () => openMediaViewer(x) }, img),
       el('div', { class: 'fmeta' },
         el('b', { text: (x.width && x.height ? `${x.width}×${x.height}` : 'Ảnh') + (x.bytes ? ' · ' + sizeText(x.bytes) : '') }),
         check,

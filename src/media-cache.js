@@ -58,7 +58,7 @@ class MediaCache {
     if (!this.inflight.has(key)) {
       this.inflight.set(key, (async () => {
         const r = await this.fetchVariant(id, variant);
-        if (r.status === 200 && variant === 'preview') {
+        if (r.status === 200 && variant !== 'original') {
           await fs.promises.mkdir(this.dir, { recursive: true }).catch(() => {});
           await fs.promises.writeFile(p, r.data).catch(() => {});
           if (++this.writes % 50 === 0) this.trim();
