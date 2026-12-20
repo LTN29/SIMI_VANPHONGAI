@@ -57,7 +57,7 @@ const TOOLS = [
   { name: 'document_create', title: 'Tạo file Word / Excel / PDF', description: [
     'Tạo file tài liệu từ nội dung bạn soạn bằng Markdown – chạy ngay trong app, KHÔNG cần Python / python-docx / openpyxl / PowerShell, tiếng Việt luôn đúng font. Đuôi của path quyết định định dạng: .docx (Word), .xlsx (Excel), .pdf (PDF khổ A4), .html, .csv, .txt, .md.',
     'Markdown: # / ## / ### tiêu đề, **đậm**, *nghiêng*, danh sách - hoặc 1., bảng | cột | cột | (dòng 2 là |---|). Word: tiêu đề + bảng kẻ viền, font Times New Roman. Excel: MỖI BẢNG Markdown thành 1 sheet (tên sheet = tiêu đề ## ngay trên bảng), dòng đầu là tên cột (tô màu, cố định, có lọc), số kiểu 1.250.000 / 2,5 thành ô số; không có bảng thì mỗi dòng 1 hàng.',
-    'Dùng cho mọi yêu cầu "xuất / lưu / tạo file Word, Excel, PDF" từ nội dung bạn viết. Chỉ tự viết script khi phải SỬA file có sẵn mà giữ nguyên định dạng gốc, hoặc cần công thức Excel / mẫu riêng.',
+    'Dùng cho mọi yêu cầu "xuất / lưu / tạo file Word, Excel, PDF" từ nội dung bạn viết. Cần công thức Excel, danh sách chọn, biểu đồ, Dashboard, PowerPoint, mẫu riêng hoặc SỬA file có sẵn giữ nguyên định dạng: làm bằng Python SIMI theo skill simi-tai-lieu (không dùng công cụ này).',
   ].join(' '), inputSchema: { type: 'object', properties: {
     path: { type: 'string', description: 'Đường dẫn tuyệt đối file kết quả trong thư mục làm việc, có đuôi .docx / .xlsx / .pdf / .html / .csv / .txt / .md. Tên file tiếng Việt có dấu được.' },
     content: { type: 'string', description: 'Toàn bộ nội dung bằng Markdown.' },

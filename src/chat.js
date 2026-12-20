@@ -16,12 +16,11 @@ const MENTIONED_FILE = /(?:[A-Za-z]:\\|\/|\.{0,2}[\\/]?)?[^\s"'`<>|*?()[\]]+\.(?
 // cảnh báo vô hại của Codex, không hiện cho người dùng
 const NOISE = /Model metadata for|was recorded with model|Consider switching back|could not create PATH aliases/i;
 // lỗi kỹ thuật của Codex → câu dễ hiểu (kèm cách xử lý)
-function friendlyTurnError(err, model) {
+// 12/2026: mọi lỗi đi qua chat-errors (loại lỗi + câu dễ hiểu + bước tiếp theo + chi tiết đã che bí mật + mã truy vết)
+function friendlyTurnError(err, model, trace = '') {
   const t = String(err || '');
-  if (/stream (disconnected|closed) before|before response\.completed|error sending request|connection (reset|closed)|unexpected EOF/i.test(t)) {
-    return `Kết nối tới máy chủ AI bị ngắt giữa chừng${model ? ` (model ${model})` : ''} – thường do model xử lý quá lâu với nội dung lớn (trang web / bảng tính dài). Bấm gửi lại; vẫn lỗi thì chọn model nhanh hơn hoặc chia nhỏ yêu cầu (vd chỉ đánh giá 1 sheet).`;
-  }
-  return t;
+  if (!t) return t;
+  return explainError(t, { model, trace }).text;
 }
 // lệnh bị sandbox chặn (hay gặp với skill cần mạng / ghi ngoài thư mục dự án, nhất là trên Windows)
 const BLOCKED = /CreateRestrictedToken|sandbox (denied|error)|blocked by sandbox|Access is denied|Operation not permitted|EACCES|network (access )?(is )?(blocked|disabled|denied)|getaddrinfo|ENOTFOUND/i;
@@ -70,11 +69,15 @@ function camofoxOn(cfg, codexCfg) {
 const CHAT_GUIDE = [
   'Bạn đang chạy trong app Văn Phòng AI. Thao tác máy tính diễn ra trên máy người dùng, không phải máy Gateway.',
   FOCUS_RULE,
+  'Làm cho xong: thiếu công cụ chuyên dụng thì tự làm bằng lệnh / script trên máy (Python SIMI, PowerShell, Node) rồi tự kiểm tra kết quả – không trả lời "phiên này không có công cụ" khi việc làm được bằng script. Chạy lỗi thì đọc lỗi, sửa, chạy lại. Chỉ dừng để hỏi khi cần quyền / thông tin của người dùng hoặc việc thật sự không làm được – khi đó vẫn làm phương án gần nhất và nói 1 câu.',
+  'Kiểm chứng trước khi báo xong: giá, tồn kho, lịch, tin, số liệu hiện tại phải đọc từ nguồn thật trong lượt này và nêu nguồn + thời điểm (không lấy từ trí nhớ); có file / link thì đọc thật trước khi nhận xét; tạo / sửa file bằng script xong thì kiểm tra lại file (mở được, đúng định dạng, nội dung chính đúng – simi_office.py check --expect); document_create / design_render đã tự báo kích thước + cấu trúc file nên không cần đọc lại; thao tác web xong thì đọc lại trang để biết thành công hay lỗi; công cụ báo lỗi hoặc file không có thì không nói là đã xong. Không chắc thì nói chưa chắc và cách kiểm tra.',
+  'Hỏi đúng lúc: gửi / đăng / thanh toán / xoá / sửa dữ liệu thật chỉ làm khi người dùng yêu cầu rõ – chưa rõ phạm vi thì hỏi xác nhận 1 câu trước. Thiếu dữ kiện quyết định kết quả thì hỏi 1 câu ngắn nói rõ thiếu gì; dữ kiện đã có trong chat / file / ngữ cảnh thì dùng, không hỏi lại.',
+  'Công cụ lỗi: sai tham số / đường dẫn thì sửa rồi gọi lại (tối đa 2 lần); lỗi tạm thời (timeout, 429, 5xx) thì thử lại 1 lần hoặc dùng đường dự phòng (web_fetch ↔ browser_read_pages, document_read ↔ script Python); cần đăng nhập / OTP / captcha thì dừng, nhờ người dùng làm trong khung trình duyệt rồi làm tiếp – không tự nhập mật khẩu.',
   'Ưu tiên tốc độ: việc chỉ cần chữ (dịch, tóm tắt, viết lại, soạn thảo, giải thích, trả lời câu hỏi) thì trả lời thẳng ngay trong chat ở 1 lượt – không mở skill, không chạy lệnh, không tìm file, không tạo file trừ khi người dùng yêu cầu file. Ảnh và PDF đính kèm: đọc trực tiếp, không chạy OCR bằng script.',
   'Tìm web, đọc trang công khai, tạo / sửa ảnh, chép lời file ghi âm / video: gọi thẳng công cụ MCP simi_browser web_search / web_fetch / image_generate / audio_transcribe (mỗi việc 1 lần gọi, chạy ngoài sandbox) thay cho tự chạy khối lệnh trong skill hay tự viết code; chỉ dùng khối lệnh khi phiên không có các công cụ này.',
   'Tạo ảnh: image_generate tự chọn model ảnh theo model chat người dùng đang chọn (GPT → gpt-image, Gemini → Gemini). Muse (công cụ muse_image, skill muse-tao-anh) CHỈ dùng khi người dùng chọn skill Muse hoặc ghi đích danh chữ "Muse"; image_generate lỗi thì báo người dùng, không tự chuyển sang Muse.',
   'image_generate: sửa ảnh đổi màu sản phẩm / thay nền / tách nền → task recolor / background / remove_background kèm source_path (prompt chỉ cần tả phần đổi); chữ, logo phải giữ nguyên hoặc phải in đúng → keep_text. Kết quả có check = công cụ đã tự kiểm tra chữ / logo / bố cục: KHÔNG mở lại ảnh để xem, báo check.notes trong 1 câu; check.ok=false thì nói chỗ chưa đạt và hỏi có làm lại không. Bản nháp xem nhanh → tier preview; bản in / đăng chính thức → tier final; người dùng xin nhiều phương án → variants. Kết quả storage gateway: app Văn Phòng AI tự hiện ảnh + nút tải bản gốc / bản nhẹ ngay dưới câu trả lời – KHÔNG chép show hay link vào câu trả lời, không tự tải ảnh về; sửa tiếp ảnh đó thì truyền source_media_id = id.',
-  'Tạo file Word / Excel / PDF / CSV / HTML từ nội dung bạn soạn (báo cáo, hợp đồng, công văn, bảng tính, danh sách…): gọi vp_browser document_create (viết nội dung Markdown: # tiêu đề, bảng | cột | cột |; đuôi path quyết định định dạng) – chạy trong app, không cần Python, tiếng Việt chuẩn. KHÔNG tự viết script python-docx / openpyxl / reportlab / zipfile / PowerShell để tạo file mới, không kiểm tra Python trước. Chỉ dùng script khi phải sửa file có sẵn giữ nguyên định dạng, hoặc cần công thức / mẫu Excel riêng.',
+  'Tạo file Word / Excel / PDF / CSV / HTML chỉ gồm nội dung bạn soạn (báo cáo, hợp đồng, công văn, bảng, danh sách…): gọi vp_browser document_create (Markdown: # tiêu đề, bảng | cột | cột |; đuôi path quyết định định dạng) – nhanh, tiếng Việt chuẩn, không cần Python. Excel có công thức / danh sách chọn / biểu đồ / bảng tổng hợp / Dashboard / đổi tên hay thêm sheet, Word có bố cục riêng, PowerPoint, hoặc sửa file có sẵn mà giữ định dạng: làm bằng Python SIMI theo skill simi-tai-lieu (openpyxl / python-docx / python-pptx; trợ thủ simi_office.py: inspect → 1 script lưu file MỚI → check có --expect) – không từ chối vì công cụ document_edit chỉ sửa từng ô. Không dò / dùng bộ công cụ văn phòng của app Codex (~/.cache/codex-runtimes, @oai/artifact-tool, load_workspace_dependencies, skill Spreadsheets / Documents / Presentations của OpenAI): chúng chỉ chạy trong app Codex.',
   'Link Excel / Word / PowerPoint / PDF trên SharePoint, OneDrive, Google Sheets / Docs / Slides: gọi ngay vp_browser browser_doc {url} – 1 lần gọi là mở trang ở trình duyệt cạnh khung chat cho người dùng thấy và trả luôn toàn bộ nội dung file; đọc xong trả lời thẳng. Không cuộn / bấm đọc từng ô trên trang, không tự bấm Tải xuống, không dùng web_fetch hay lệnh tải (link cần phiên đăng nhập của trình duyệt cạnh chat). Công cụ báo cần đăng nhập thì nhờ người dùng đăng nhập ở trình duyệt cạnh chat rồi gọi lại.',
   'Chỉnh ảnh có sẵn mà phải giữ đúng chi tiết (làm nét, chỉnh sáng / màu, cắt, xoay, xoá / viết lại chữ, logo bị mờ, che vùng, chèn logo): dùng simi_browser image_retouch (vài giây, chạy trên máy), không dùng model tạo ảnh (vẽ lại cả ảnh, chậm, sai chi tiết) và không tự viết script Python.',
   'Ảnh có chữ / bố cục (poster, banner, bài đăng MXH, thumbnail, infographic, thiệp, menu, chứng nhận, logo chữ, ảnh quảng cáo): ưu tiên tự thiết kế bằng HTML / CSS / SVG rồi gọi vp_browser design_render (chữ tiếng Việt đúng 100%, nét, đúng màu, sửa được) – xem ảnh xem trước, chỉnh tới khi đẹp. Cần ảnh chụp / tranh vẽ chân thực thì image_generate tạo phần ảnh KHÔNG chữ rồi đặt làm nền trong HTML và phủ chữ bằng design_render.',
@@ -100,15 +103,16 @@ const CLAUDE_DESIGN = [
   'Chỉ dùng image_generate cho phần ảnh chụp / tranh vẽ chân thực (người, sản phẩm thật, phong cảnh) – prompt tiếng Anh, không chữ – rồi ghép vào thiết kế HTML.',
 ].join('\n');
 
-function docGuide(f = {}) {
+function docGuide(f = {}, office = simi.officeRuntime()) {
   const font = (label, p) => (p ? `${label}: ${p}` : '');
+  const py = office.python || '~/.codex/pdf-runtime (Windows: Scripts\\python.exe, macOS / Linux: bin/python)';
   const have = [font('chữ thường', f.sans), font('chữ đậm', f.sansBold), font('kiểu Times', f.serif), font('Times đậm', f.serifBold)].filter(Boolean);
   return [
     'File nháp / trung gian (ảnh ghép khung hình, ảnh thử, file tạm, script dùng 1 lần): lưu vào ' + SCRATCH + ', KHÔNG lưu vào thư mục làm việc và không đưa vào câu trả lời. Thư mục làm việc chỉ chứa file kết quả người dùng cần.',
     'Tạo file tài liệu tiếng Việt (bắt buộc, tránh lỗi font):',
     '- Chuẩn hoá mọi chữ về Unicode NFC trước khi ghi (Python: unicodedata.normalize("NFC", s)); không dùng font/bảng mã VNI, TCVN3 (.VnTime).',
     '- PDF: KHÔNG dùng font có sẵn của thư viện (Helvetica, Times-Roman, Courier, font mặc định của fpdf / pdfkit / jsPDF) vì không có chữ tiếng Việt → ô vuông. Phải nhúng font TrueType' + (have.length ? ' có sẵn trên máy này – ' + have.join('; ') : ' hỗ trợ tiếng Việt (Arial, Times New Roman, DejaVu Sans, Noto Sans)') + '. reportlab: pdfmetrics.registerFont(TTFont("VN", đường_dẫn)) rồi dùng "VN" cho mọi đoạn chữ (cả bảng, tiêu đề). Hoặc tạo .docx/.html rồi chuyển sang PDF bằng Word / LibreOffice / Chrome.',
-    '- File mới Word / Excel / PDF từ nội dung bạn viết: dùng vp_browser document_create (không cần mục dưới). Chỉ khi sửa file có sẵn bằng script mới theo các lưu ý sau.',
+    '- File mới chỉ có nội dung bạn viết: vp_browser document_create (không cần mục dưới). Excel có công thức / danh sách chọn / biểu đồ / Dashboard, Word có bố cục, PowerPoint, sửa file có sẵn: chạy script bằng Python SIMI ' + py + ' (có openpyxl, python-docx; python-pptx cài bằng simi_office.py env --need pptx)' + (office.tool ? ', trợ thủ ' + office.tool + ' (inspect file → script lưu file mới → check --expect)' : '') + ' – theo skill simi-tai-lieu; không dùng Python hệ thống. Tự viết script thì theo các lưu ý sau.',
     '- Word (.docx, python-docx): đặt font cho style Normal và tiêu đề (Times New Roman hoặc Arial), gán cả w:eastAsia và w:cs trong rFonts, ngôn ngữ vi-VN.',
     '- Ảnh / biểu đồ có chữ (PIL, matplotlib): chỉ định đúng file font ở trên (PIL ImageFont.truetype, matplotlib rcParams["font.family"]).',
     '- CSV cho Excel: ghi UTF-8 có BOM (Python encoding="utf-8-sig"). File .txt/.md/.html/.json: UTF-8, HTML có <meta charset="utf-8">.',
@@ -203,11 +207,24 @@ class ChatStore {
         status: msg.status, fast: !!msg.fast, requests: msg.requests || 0, steps, seconds: Math.round((msg.ms || 0) / 100) / 10,
         tokensIn: msg.tokensIn || 0, tokensCached: msg.tokensCached || 0, tokensOut: msg.tokensOut || 0,
         lastRequestTokens: (msg.usage && msg.usage.inputTokens) || 0,
+        ...(msg.trace ? { trace: msg.trace } : {}),
+        ...(msg.route ? { route: msg.route } : {}),
+        ...(msg.errorKind ? { errorKind: msg.errorKind } : {}),
+        ...(msg.retried ? { retried: msg.retried } : {}),
+        ...(msg.missingFiles ? { missingFiles: msg.missingFiles.length } : {}),
         ...turnTiming(t, msg),
       }) + '\n');
     } catch { /* phụ */ }
   }
   turnLogPath() { return path.join(this.dir, '_turns.log'); }
+  // dòng lỗi / cảnh báo của Codex (đã che bí mật trong codex-server.js), tối đa ~1 MB rồi xoay vòng
+  codexLog(line) {
+    try {
+      const f = path.join(this.dir, '_codex.log');
+      try { if (fs.statSync(f).size > 1024 * 1024) fs.renameSync(f, f + '.1'); } catch { /* chưa có */ }
+      fs.appendFileSync(f, `${new Date().toISOString()} ${String(line).slice(0, 600)}\n`);
+    } catch { /* phụ */ }
+  }
   // nhật ký các việc có thể làm mất tin (rút ngắn lịch sử, file hỏng, xoá) – để truy nguyên nhân khi người dùng báo mất chat
   log(ev) {
     try {
@@ -543,43 +560,26 @@ function noteChatModel(model) {
     fs.writeFileSync(path.join(home, 'ltn-chat-model.json'), JSON.stringify({ model, at: Date.now() }));
   } catch { /* không ghi được thì công cụ ảnh tự đoán như cũ */ }
 }
+const { routeTurn, isLight } = require('./chat-route');
+const { classifyError, explainError } = require('./chat-errors');
 const FAST_FILE_OK = /\.(png|jpe?g|webp|gif)$/i;
 // gọi skill: $simi-tao-anh (cách app chèn) hoặc /simi-tao-anh
 const SKILL_CALL = /(^|\s)[/$][a-z][a-z0-9-]{1,40}(\s|$)/i;
 
-// việc rõ ràng cần công cụ (file, web, ảnh, máy tính, tin mới) → đi Codex ngay, không chờ model tự báo
-const TOOL_INTENT = /https?:\/\/|www\.|\.(com|vn|net|org)\b|\b(file|tệp|thư mục|folder|excel|word|docx|xlsx|pptx|powerpoint|pdf|csv|slide)\b|(tạo|vẽ|thiết kế|sửa|chỉnh|xóa phông|tách nền)\s+(cái |một |1 )?(ảnh|hình|logo|banner|poster|video|clip)|(mở|vào|truy cập|đọc)\s+(trang|web|link|website|trình duyệt|gmail|facebook|zalo)|tìm (trên|kiếm trên|trên) (mạng|google|web|internet)|tra cứu|tin tức|(tin|giá|thông tin|kết quả|tỷ số) mới nhất|thời tiết|tỷ giá|giá (vàng|xăng|usd|đô|bitcoin|cổ phiếu)|chạy (lệnh|code|script)|cài (đặt|app|phần mềm)|điều khiển (máy|chuột|bàn phím|ứng dụng|app|trình duyệt)|(chụp|xem|nhìn|đọc|quay) màn hình|màn hình (máy tính|của (tôi|mình|em|anh|chị))|(gửi|soạn và gửi) (email|mail|tin)|lưu (lại |vào |thành )(file|tệp|thư mục|máy|word|excel|pdf|ảnh)|xuất (ra|file|thành)|tải (về|xuống|lên)|đăng (bài|lên)|(^|\s)vẽ(\s|$)|\b(logo|poster|banner|thumbnail|mp3|m4a|wav|audio)\b|ghi âm|chép lời|gỡ băng|phụ đề|thu âm|file âm thanh|(làm|cho)( cho)? (nét|rõ|sáng|đẹp)|nét hơn|xo[áa] (chữ|logo|phông|nền|vết)|ghép (ảnh|logo)|cắt (ảnh|hình)|chỉnh màu|trang (này|đang mở)|(bấm|nhấn|click|điền|chọn) (vào |nút|ô |form|link|đường dẫn)|đăng nhập|trình duyệt/i;
-// lượt trước vừa làm việc bằng công cụ mà tin mới ngắn ("làm tiếp", "sửa lại chỗ đó", "ok") → tiếp tục bằng Codex
-// chỉ khi tin mới là lời bảo làm tiếp việc đó (tiếp, làm lại, sửa, chạy, xuất, ok…); câu hỏi / nhờ viết bình thường vẫn ⚡ trả lời ngay
-const FOLLOW_VERB = /^(ok|oke|okay|được|đc|ừ|uh|có|đồng ý|tiếp|làm tiếp|tiếp tục|continue|go|chạy|làm|thử|sửa|chỉnh|đổi|thêm|bỏ|xoá|xóa|xuất|lưu|gửi|mở|tạo|cập nhật|update|fix|redo|lại)\b/i;
-const toolFollowUp = (t, text) => {
-  const prev = t.messages.slice(0, -2).filter((m) => m.role === 'assistant').pop();
-  const s = text.trim();
-  return !!prev && !prev.fast && (prev.blocks || []).some((b) => b.kind === 'step') && s.length < 160 && !/\n/.test(s) && FOLLOW_VERB.test(s);
-};
-// tìm ý định dùng công cụ trong LỜI NHỜ, không trong nội dung người dùng dán vào để sửa / viết lại:
-// tin nhiều dòng → chỉ xét dòng đầu & dòng cuối (thường là lời nhờ) + link ở bất kỳ đâu; tin dài → đầu & cuối
-const intentText = (text) => {
-  const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-  const urls = (text.match(/https?:\/\/\S+|www\.\S+/g) || []).join(' ');
-  if (lines.length >= 2) return [lines[0].slice(0, 200), lines[lines.length - 1].slice(-300), urls].join('\n');
-  return text.length > 500 ? text.slice(0, 300) + '\n' + text.slice(-200) : text;
-};
-
-// đủ điều kiện trả lời nhanh – tự quyết định, user không phải chỉnh gì: không gọi skill / @công cụ, chỉ đính kèm ảnh,
-// không phải việc rõ ràng cần công cụ, không phải câu nối tiếp một việc đang làm bằng công cụ
-// câu nhẹ: chào hỏi, cảm ơn, xác nhận ngắn, hỏi ngắn không kèm việc cần làm
-const LIGHT_TEXT = /^(alo+|al[oô]|hi+|hello|hey|chào( em| anh| chị| bạn| simi)?|xin chào|cảm ơn( em| nhé| nha)?|thanks?( you)?|thank you|ok(e|ay)?( em)?|oke( nhé)?|được rồi|tốt( lắm)?|tuyệt( vời)?|good|great|ừ|ừm|uh|dạ|vâng|bạn là ai|em là ai|em khỏe không|bạn khỏe không|có đó không|có ở đó không)[\s!.?~😊🙏👍]*$/i;
-const isLight = (text) => text.length <= 60 && !/\n/.test(text) && LIGHT_TEXT.test(text.trim());
-
-function fastEligible(t, text, atts, ments) {
+// phân loại nhanh / công cụ: xem src/chat-route.js (12/2026 – thay regex 1 tầng cũ)
+// đủ điều kiện trả lời nhanh – tự quyết định, user không phải chỉnh gì. Trả về true/false như cũ; lý do ghi vào
+// lastRoute (→ _turns.log "route") để biết lượt nào bị xếp sai.
+function routeOf(t, text, atts, ments) {
   // đoạn chat mở từ ChatGPT Work: luôn ghi vào cùng phiên Codex để hai bên khớp nhau – trừ câu nhẹ (chào, cảm ơn…),
   // câu đó trả lời nhanh, không cần dựng Codex; lượt Codex sau vẫn được kèm trao đổi này (withFastHistory)
-  if (t.origin === 'codex' && !(isLight(text) && !atts.length && !ments.length)) return false;
-  if (ments.length || SKILL_CALL.test(text) || text.length > 20000) return false;
-  if (TOOL_INTENT.test(intentText(text)) || toolFollowUp(t, text)) return false;
-  if (atts.some((a) => !FAST_FILE_OK.test(a.path))) return false;
-  return atts.filter((a) => a.image).every((a) => { try { return fs.statSync(a.path).size < 8e6; } catch { return false; } });
+  if (t.origin === 'codex' && !(isLight(text) && !atts.length && !ments.length)) return { fast: false, reason: 'đoạn chat của ChatGPT Work' };
+  const r = routeTurn(t, text, atts, ments, { skillCall: SKILL_CALL.test(text), fileOk: (a) => FAST_FILE_OK.test(a.path) });
+  if (!r.fast) return r;
+  const okImages = atts.filter((a) => a.image).every((a) => { try { return fs.statSync(a.path).size < 8e6; } catch { return false; } });
+  return okImages ? r : { fast: false, reason: 'ảnh lớn' };
+}
+function fastEligible(t, text, atts, ments) {
+  return routeOf(t, text, atts, ments).fast;
 }
 
 // model của tài khoản riêng lưu dạng "nguồn::model" (vd "claude-cli::opus", "codex-cli::gpt-5.6-sol"); model SIMI giữ nguyên tên
@@ -690,6 +690,20 @@ function isScratch(p, base) {
   if (!base || !underPath(base, r)) return false;
   return SCRATCH_DIR.test(path.sep + path.relative(base, r)); // chỉ xét thư mục con trong thư mục làm việc
 }
+
+// file kết quả AI nhắc tới trong câu trả lời (đường dẫn tuyệt đối có đuôi tài liệu / ảnh) nhưng không có trên máy
+const ABS_FILE = /(?<![\w:/.\\])(?:[A-Za-z]:[\\/]|\/)[^\s"'`<>|*?()[\]]*?\.(?:png|jpe?g|webp|svg|pdf|docx?|xlsx?|pptx?|csv|html?|zip|mp3|mp4|txt|md)\b/gi;
+function missingFiles(dir, blocks) {
+  const txt = blocks.filter((b) => b.kind === 'text').slice(-2).map((b) => b.text || '').join('\n');
+  const out = new Set();
+  for (const raw of txt.match(ABS_FILE) || []) {
+    const p = raw.replace(/[.,;:]+$/, '');
+    try { fs.statSync(p); } catch { out.add(p); }
+  }
+  return [...out].slice(0, 5);
+}
+const RETRY_WAIT_MS = Number(process.env.VP_TURN_RETRY_MS) || 1500;
+const RETRY_TEXT = '(Lượt vừa rồi bị ngắt do lỗi kết nối tới máy chủ AI trước khi làm được gì – làm lại đúng yêu cầu gần nhất của người dùng ở trên, không hỏi lại.)';
 
 function collectFiles(dir, before, t0, blocks) {
   const files = new Set();
@@ -964,6 +978,8 @@ class ChatEngine {
     this.defaultDir = defaultDir;
     this.hiddenDirs = hiddenDirs; // thư mục mà Codex chạy cho việc khác (khu làm việc của văn phòng) – không hiện
     this.codex = codex;           // CodexAppServer: chạy lượt chat + đọc lịch sử ChatGPT Work
+    // dòng lỗi / cảnh báo trên stderr của Codex (MCP không khởi động được, lỗi stream…) → _codex.log cạnh _turns.log
+    if (codex && typeof codex.on === 'function') codex.on('stderr', (line) => this.store.codexLog(line));
     this.running = new Map();     // threadId -> lượt đang chạy
     this.asks = new Map();        // yêu cầu xin quyền đang chờ người dùng
     this.askSeq = 0;
@@ -1420,7 +1436,9 @@ class ChatEngine {
     // model của tài khoản riêng (Claude, Gemini, Ollama, API key…) → chạy bằng chính công cụ / API của tài khoản đó
     const ext = parseModel(t.model);
     if (ext && ext.source !== 'codex-cli') return this._sendExternal({ t, msg, text: hints.length ? `${text}\n\n(${hints.join(' ')})` : text, atts, persona: needPersona ? persona : '', emit, t0, pre, ext });
-    if (!ext && fastEligible(t, text, atts, ments)) {
+    const route = ext ? null : routeOf(t, text, atts, ments);
+    if (route) msg.route = route.reason;
+    if (route && route.fast) {
       const r = await this._sendFast({ t, msg, text, atts, persona: needPersona ? persona : '', emit, t0, pre }).catch(() => ESCALATE);
       if (r !== ESCALATE) return r;
       msg.blocks = []; msg.fast = false;
@@ -1461,6 +1479,12 @@ class ChatEngine {
         this._computer(run, false);
         this.running.delete(id);
         msg.files = collectFiles(dir, before, t0, msg.blocks);
+        // chống "báo xong giả": câu trả lời nhắc tới file kết quả mà trên máy không có → báo rõ cho người dùng
+        const missing = !error && !run.stopped ? missingFiles(dir, msg.blocks) : [];
+        if (missing.length) {
+          msg.missingFiles = missing;
+          msg.blocks.push({ kind: 'note', text: `Câu trả lời nhắc tới ${missing.length > 1 ? 'các file' : 'file'} ${missing.map((p) => path.basename(p)).join(', ')} nhưng trên máy không có – có thể AI chưa tạo / lưu xong. Bảo em "kiểm tra lại file" hoặc gửi lại yêu cầu.` });
+        }
         msg.effortActual = rolloutEffort(run.codexId);
         if (msg.blocks.some((b) => b.kind === 'step' && isCU(b.server) && BROWSER_HOST.test(b.output || ''))) {
           msg.blocks.push({ kind: 'note', text: 'Công cụ trình duyệt báo thiếu browser access host. Lỗi này không chứng minh plugin Windows Computer Use bị hỏng. Kiểm tra runtime OpenAI trong 🧰 Công cụ; thao tác cửa sổ Windows dùng node_repl + @oai/sky, chỉ đọc trang có thể dùng Trình duyệt SIMI.' });
@@ -1528,8 +1552,23 @@ class ChatEngine {
           case 'turn/completed': {
             const tr = p.turn || {};
             for (const it of tr.items || []) upsert(it);
-            const err = tr.status === 'failed' ? friendlyTurnError((tr.error && tr.error.message) || msg.error || 'Lượt trả lời thất bại', t.model) : tr.status === 'interrupted' ? STOPPED : '';
-            finish(err || (msg.blocks.some((b) => b.kind === 'text') ? '' : friendlyTurnError(msg.error || '', t.model)));
+            if (tr.status === 'failed' && run.restart && !run.stopped && !run.retried) {
+              const raw = (tr.error && tr.error.message) || msg.error || '';
+              const toolSteps = msg.blocks.some((b) => b.kind === 'step' && !NON_TOOL_STEP.has(b.sk));
+              const wrote = msg.blocks.some((b) => b.kind === 'text' && String(b.text || '').trim());
+              if (classifyError(raw) === 'transient' && !toolSteps && !wrote) {
+                run.retried = true; msg.retried = 1; msg.error = '';
+                msg.blocks.push({ kind: 'note', id: 'auto-retry', text: 'Kết nối tới máy chủ AI bị ngắt trước khi kịp làm gì – app đang tự thử lại 1 lần…' });
+                emitBlocks(true);
+                this.emit({ type: 'log', level: 'info', text: `Lượt bị ngắt (${String(raw).slice(0, 120)}) → tự thử lại 1 lần` });
+                run.restart().catch((e) => finish(friendlyTurnError(e.message, t.model, msg.trace)));
+                break;
+              }
+            }
+            if (msg.retried && tr.status === 'completed') msg.blocks = msg.blocks.filter((b) => b.id !== 'auto-retry');
+            if (tr.status === 'failed') msg.errorKind = classifyError((tr.error && tr.error.message) || msg.error || '');
+            const err = tr.status === 'failed' ? friendlyTurnError((tr.error && tr.error.message) || msg.error || 'Lượt trả lời thất bại', t.model, msg.trace) : tr.status === 'interrupted' ? STOPPED : '';
+            finish(err || (msg.blocks.some((b) => b.kind === 'text') ? '' : friendlyTurnError(msg.error || '', t.model, msg.trace)));
             break;
           }
           default:
@@ -1614,6 +1653,17 @@ class ChatEngine {
         const r = await req('turn/start', { threadId: t.codexThread, input, cwd: dir, model: set.model, effort: te.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
         if (!!t.lightEffort !== te.light) { t.lightEffort = te.light; this.store.save(t); }
         run.turnId = r.turn && r.turn.id;
+        // mã truy vết = "<phiên Codex>.<lượt>" – Codex gửi đúng 2 mã này lên Gateway (x-codex-turn-metadata) → log 2 bên khớp nhau
+        msg.trace = `${t.codexThread}.${run.turnId || ''}`;
+        // lượt bị ngắt vì lỗi tạm thời (mạng / máy chủ AI quá tải) trước khi kịp dùng công cụ nào → tự gửi lại 1 lần, cùng phiên
+        run.restart = async () => {
+          await new Promise((ok) => setTimeout(ok, RETRY_WAIT_MS));
+          if (run.stopped) return finish(STOPPED);
+          run.turnId = null; // nhận sự kiện của lượt mới ngay từ đầu
+          const r2 = await req('turn/start', { threadId: t.codexThread, input: [{ type: 'text', text: RETRY_TEXT, text_elements: [] }], cwd: dir, model: set.model, effort: te.effort, approvalPolicy: set.approvalPolicy, sandboxPolicy: set.sandboxPolicy });
+          run.turnId = r2.turn && r2.turn.id;
+          msg.trace = `${t.codexThread}.${run.turnId || ''}`;
+        };
         if (run.stopped && run.turnId) srv.request('turn/interrupt', { threadId: run.codexId, turnId: run.turnId }).catch(() => finish(STOPPED));
       })().catch((e) => finish(/Không tìm thấy Codex|ENOENT/.test(e.message) ? NO_CODEX : e.message));
     });
@@ -1640,6 +1690,9 @@ class ChatEngine {
       const body = fastRequest(t, model, text, atts, persona, t.messages.length <= 2 ? this.projectContext(t) : '');
       const headers = { authorization: `Bearer ${auth.key}`, 'content-type': 'application/json', accept: 'text/event-stream' };
       if (auth.clientId) headers['x-ltn-client-id'] = auth.clientId;
+      // mã truy vết chung với log Gateway (Gateway ghi x-ltn-trace-id vào mọi dòng log của request này)
+      msg.trace = `vp-${t.id}-${t0}`;
+      headers['x-ltn-trace-id'] = msg.trace;
       // chờ quá lâu mà không có dữ liệu gì → báo rõ cho user (chuyển sang Codex lúc này chỉ làm chờ gấp đôi vì cùng model, cùng máy chủ)
       const watch = (ms) => { clearTimeout(idle); idle = setTimeout(() => { stalled = Math.max(1, Math.round((Date.now() - t0) / 1000)); ac.abort(); }, ms); };
       const slow = IMAGE_CHAT.test(model || '');
@@ -1739,7 +1792,7 @@ class ChatEngine {
     const guide = [
       `Bạn đang chạy trong ${runner}, được dùng chung công cụ với model SIMI: ${names.length ? names.map((n) => 'MCP ' + n).join(', ') : 'chưa có MCP nào'}${api ? '; đọc / ghi file chữ bằng read_file, list_dir' + (sandbox === 'read-only' ? '' : ', write_file') : ''}. Tên công cụ trong hướng dẫn dưới đây (vp_browser design_render, simi_browser image_generate…) chính là công cụ ${naming}.`,
       sandbox === 'read-only' ? 'Đoạn chat đang ở quyền "Chỉ đọc": không sửa file, không chạy lệnh; cần thì nói người dùng đổi quyền ở ô Quyền dưới khung chat.' : '',
-      api ? 'Bạn không chạy được lệnh (shell) trên máy: việc cần lệnh thì dùng công cụ MCP tương ứng; không có công cụ phù hợp thì nói rõ và gợi ý người dùng chọn model SIMI.' : '',
+      api ? 'Bạn không chạy được lệnh (shell) trên máy – các hướng dẫn tự chạy lệnh / script / Python SIMI bên dưới không áp dụng cho bạn: việc cần lệnh thì dùng công cụ MCP tương ứng; không có công cụ phù hợp thì nói rõ và gợi ý người dùng chọn model SIMI.' : '',
       CHAT_GUIDE, names.includes('playwright') ? PLAYWRIGHT_GUIDE : '', names.includes('camofox') ? CAMOFOX_GUIDE : '', /claude|opus|sonnet|haiku/i.test(ext.model || source) ? CLAUDE_DESIGN : '', docGuide(vietFonts()),
       names.includes('vp_computer') ? computerGuide({ native: false, enabled: this.getConfig().computerControl !== false }) : '',
       skills.length ? `Skill SIMI có trên máy (khi việc khớp mô tả, hoặc người dùng ghi $tên-skill: đọc file SKILL.md của skill đó${api ? ' bằng read_file' : ''} rồi làm theo; việc đã có công cụ MCP tương ứng thì gọi thẳng công cụ, bỏ qua khối lệnh trong skill):\n`
@@ -2028,6 +2081,7 @@ class ChatEngine {
   _finish(t, msg, { error, ms }, emit, resolve) {
     msg.status = error ? (error === STOPPED ? 'stopped' : 'error') : 'done';
     if (error) msg.error = error;
+    if (error && error !== STOPPED && !msg.errorKind) msg.errorKind = classifyError(error);
     msg.ms = ms || 0;
     this.store.turnLog(t, msg);
     t.codexUpdatedAt = null; // lần mở sau đối chiếu lại với Codex (chỉ nối lượt mới, không thay lịch sử)

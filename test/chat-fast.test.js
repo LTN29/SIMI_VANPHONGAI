@@ -55,7 +55,7 @@ async function setup(reply) {
 }
 
 test('việc chỉ cần chữ → trả lời nhanh, không qua Codex; lượt Codex sau được kèm trao đổi nhanh', async () => {
-  const { e, codex, events, seen, ud, close } = await setup((j) => (/bảng tính/.test(JSON.stringify(j.input)) ? '[[CAN_CONG_CU]]' : 'Xin chào! Đây là bản dịch.'));
+  const { e, codex, events, seen, ud, close } = await setup((j) => (/tài liệu nội bộ/.test(JSON.stringify(j.input)) ? '[[CAN_CONG_CU]]' : 'Xin chào! Đây là bản dịch.'));
   try {
     const t = e.create({ title: 'Dịch' });
     const r = await e.send(t.id, { text: '你好 – dịch sang tiếng Việt giúp mình' });
@@ -78,12 +78,12 @@ test('việc chỉ cần chữ → trả lời nhanh, không qua Codex; lượt 
     assert.match(last[1].image_url, /^data:image\/png;base64,/);
     assert.equal(seen.at(-1).body.input.filter((m) => m.role === 'assistant').length, 1, 'kèm lịch sử trao đổi trước');
 
-    // model báo cần công cụ → tự chuyển sang Codex, kèm trao đổi nhanh trước đó
-    const r2 = await e.send(t.id, { text: 'Đối chiếu bản dịch với bảng tính của phòng' });
+    // model báo cần công cụ → tự chuyển sang Codex, kèm trao đổi nhanh trước đó (câu không có dấu hiệu rõ → vẫn qua đường nhanh trước)
+    const r2 = await e.send(t.id, { text: 'Đối chiếu bản dịch với tài liệu nội bộ của phòng' });
     assert.equal(r2.message.fast, false);
     assert.equal(r2.message.blocks.find((b) => b.kind === 'text').text, 'Codex đã làm xong.');
     const turn = codex.calls.find(([m]) => m === 'turn/start')[1];
-    assert.match(turn.input[0].text, /Trao đổi gần đây[\s\S]*dịch sang tiếng Việt[\s\S]*Đây là bản dịch[\s\S]*Đối chiếu bản dịch với bảng tính của phòng/);
+    assert.match(turn.input[0].text, /Trao đổi gần đây[\s\S]*dịch sang tiếng Việt[\s\S]*Đây là bản dịch[\s\S]*Đối chiếu bản dịch với tài liệu nội bộ của phòng/);
   } finally { close(); }
 });
 

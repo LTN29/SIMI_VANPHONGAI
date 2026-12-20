@@ -148,6 +148,14 @@ function parseSkill(file) {
   } catch { return null; }
 }
 
+// Python SIMI (bộ cài tạo ~/.codex/pdf-runtime kèm openpyxl / python-docx / pypdf) + trợ thủ simi_office.py (inspect / check,
+// tính lại công thức) – AI dùng để làm Excel có công thức / biểu đồ / Dashboard, Word, PowerPoint thay vì từ chối
+function officeRuntime() {
+  const home = codexHome();
+  const py = IS_WIN ? path.join(home, 'pdf-runtime', 'Scripts', 'python.exe') : path.join(home, 'pdf-runtime', 'bin', 'python');
+  const tool = path.join(home, 'tools', 'simi_office.py');
+  return { python: fs.existsSync(py) ? py : '', tool: fs.existsSync(tool) ? tool : '' };
+}
 const skillRoots = () => [path.join(codexHome(), 'skills'), path.join(HOME, '.agents', 'skills')];
 
 function listSkills() {
@@ -568,5 +576,5 @@ function gatewayAuth() {
 }
 
 module.exports = {
-  repairCatalog, CATALOG_DEFAULTS,
+  repairCatalog, CATALOG_DEFAULTS, officeRuntime,
   BROWSER_DUP_TOOLS, tomlValue, setExecExtra, execExtraArgs, cleanInstallerLine, checkKey, linuxMissing, updateToolsIfNeeded, toolsSyncedVersion, readCodexConfig, refreshEnv, listSkills, skillRoots, listModels, status, openInstaller, codexArgs, chatSettings, chatCodexCmd, desktopCodex, gatewayAuth, gatewayOrigin, runUpdate, BROWSER_MCP, DEFAULT_GATEWAY };

@@ -3,6 +3,15 @@
 // và đọc lịch sử chat chung thư mục ~/.codex nên đoạn chat hai bên liên thông.
 const { EventEmitter } = require('events');
 const { spawnCli, killTree } = require('./sys');
+const { redact } = require('./chat-errors');
+
+// stderr của Codex (12/2026): trước đây bỏ qua hết → Codex / MCP lỗi thì không biết vì sao. Nay giữ 40 dòng cuối (đã che
+// bí mật) để kèm vào câu báo khi Codex dừng đột ngột, và báo các dòng lỗi / cảnh báo qua sự kiện 'stderr' (ChatEngine ghi
+// vào _codex.log cạnh _turns.log). Dòng nhiễu (metadata model, PATH alias…) bỏ qua.
+const STDERR_KEEP = 40;
+const STDERR_NOISE = /Model metadata for|was recorded with model|Consider switching back|could not create PATH aliases|bubblewrap|unsupported call: simi_enable_tools/i;
+const STDERR_IMPORTANT = /\b(ERROR|WARN|panic(ked)?)\b|\berror:|failed|thất bại/i;
+const stripAnsi = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
 
 // Codex rảnh chừng này thì tự tắt. 12/2026: 90 giây → 5 phút – chat thường cách nhau vài chục giây tới vài phút,
 // khởi động lại Codex + MCP mỗi lượt mất 6–11 giây.
@@ -40,7 +49,20 @@ class CodexAppServer extends EventEmitter {
         this._onMessage(m);
       }
     });
-    child.stderr.on('data', () => { /* log của Codex – bỏ qua */ });
+    let ebuf = '';
+    this.stderrTail = [];
+    child.stderr.on('data', (d) => {
+      ebuf += d.toString('utf8');
+      let i;
+      while ((i = ebuf.indexOf('\n')) >= 0) {
+        const line = redact(stripAnsi(ebuf.slice(0, i))).trim().slice(0, 600); ebuf = ebuf.slice(i + 1);
+        if (!line || STDERR_NOISE.test(line)) continue;
+        this.stderrTail.push(line);
+        if (this.stderrTail.length > STDERR_KEEP) this.stderrTail.shift();
+        if (STDERR_IMPORTANT.test(line)) this.emit('stderr', line);
+      }
+      if (ebuf.length > 64 * 1024) ebuf = ebuf.slice(-8192); // dòng dài bất thường
+    });
     const fail = (err) => {
       if (this.proc !== child) return;
       this.proc = null; this.ready = null;
@@ -49,7 +71,10 @@ class CodexAppServer extends EventEmitter {
       this.emit('exit', err);
     };
     child.on('error', (e) => fail(new Error(e.code === 'ENOENT' ? 'Không tìm thấy Codex trên máy' : e.message)));
-    child.on('close', () => fail(new Error('Codex app-server đã dừng')));
+    child.on('close', (code) => {
+      const last = (this.stderrTail || []).filter((l) => STDERR_IMPORTANT.test(l)).slice(-3).join(' | ');
+      fail(new Error(`Codex app-server đã dừng${code ? ` (mã ${code})` : ''}${last ? `: ${last}` : ''}`));
+    });
     child.stdin.on('error', () => { /* đóng sớm */ });
     this.ready = this._send('initialize', { clientInfo: { name: 'van-phong-ai', title: 'Văn Phòng AI', version: '1' }, capabilities: { experimentalApi: true } }, 30000)
       .then((r) => { this.info = r || {}; this._write({ method: 'initialized' }); });
