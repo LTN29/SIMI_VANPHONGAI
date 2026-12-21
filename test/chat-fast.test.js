@@ -149,3 +149,25 @@ test('model im lặng quá lâu → báo rõ ngay, không âm thầm chờ thêm
     assert.ok(events.some((x) => x.type === 'log' && /Trả lời nhanh \(cx\/gpt-6.1-sol\)/.test(x.text)), 'ghi thời gian vào nhật ký');
   } finally { delete process.env.VP_FAST_IDLE_MS; delete process.env.VP_FAST_FIRST_BYTE_MS; gw.close(); gw.closeAllConnections(); }
 });
+
+test('đường nhanh: model viết "mình chưa thể sửa… vì không có công cụ" thay vì dấu → không để lời đó lại, tự chuyển Codex', async () => {
+  const REFUSE = 'Mình chưa thể sửa trực tiếp sheet “Dashboard tổng quan” trong phiên này vì không có công cụ chỉnh và lưu workbook Excel. Do đó mình chưa thay đổi hay lưu file.\n\nKhi có công cụ chỉnh sửa Excel, mình sẽ thiết lập các bộ lọc Shop, Thời gian.';
+  const OK = 'Mình gợi ý 3 cách: dùng Slicer, dùng hàm FILTER, hoặc Pivot. Cách nhanh nhất là Slicer vì bấm chọn được ngay, không phải viết công thức, lại cập nhật luôn cả biểu đồ đi kèm.';
+  const { e, codex, events, close } = await setup((j) => (/Rà lại/.test(JSON.stringify(j.input)) ? REFUSE : OK));
+  try {
+    const t = e.create({ title: 'Dashboard' });
+    // câu mở đầu "Mình…" nhưng là câu trả lời thật → vẫn trả lời nhanh, đủ chữ
+    const r1 = await e.send(t.id, { text: 'có những cách nào để lọc dữ liệu theo shop' });
+    assert.equal(r1.message.fast, true);
+    assert.equal(r1.message.blocks[0].text, OK);
+    assert.equal(codex.calls.filter(([m]) => m === 'turn/start').length, 0);
+    // lời "không có công cụ" → chuyển Codex, lời từ chối không còn trong tin nhắn, không hiện ra màn hình
+    const r2 = await e.send(t.id, { text: 'Rà lại giúp anh số liệu quảng cáo tuần này rồi chỉnh cho khớp' });
+    assert.equal(r2.message.fast, false);
+    assert.equal(r2.message.blocks.find((b) => b.kind === 'text').text, 'Codex đã làm xong.');
+    assert.equal(codex.calls.filter(([m]) => m === 'turn/start').length, 1);
+    assert.match(r2.message.route, /chuyển Codex/);
+    const shownRefusal = events.some((x) => x.ev === 'blocks' && (x.blocks || []).some((b) => /chưa thể sửa/.test(b.text || '')));
+    assert.equal(shownRefusal, false, 'không hiện lời từ chối rồi mới xoá');
+  } finally { close(); }
+});

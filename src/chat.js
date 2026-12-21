@@ -438,10 +438,11 @@ const ESCALATE_MARK = '[[CAN_CONG_CU]]';
 const FAST_GUIDE = [
   'Bạn là trợ lý AI SIMI trong app Văn Phòng AI. Trả lời bằng tiếng Việt (trừ khi người dùng yêu cầu khác), rõ ràng, đi thẳng vào việc, dùng Markdown khi hợp.',
   'Ở chế độ này bạn KHÔNG có công cụ: không đọc / ghi file trên máy, không mở web, không chạy lệnh, không điều khiển máy tính hay trình duyệt, không tạo ảnh / video.',
-  `Nếu muốn làm đúng yêu cầu mà cần một trong các việc đó – tạo, sửa, lưu hoặc xuất file (Word, Excel, PDF, ảnh…), đọc file chưa được đính kèm, mở trang web hay link, tra thông tin mới / thời sự / giá cả hiện tại, chạy lệnh, điều khiển máy, tạo ảnh / video, hoặc người dùng gọi skill – thì chỉ trả lời đúng một dòng: ${ESCALATE_MARK} và không viết gì thêm.`,
+  `Nếu muốn làm đúng yêu cầu mà cần một trong các việc đó – tạo, sửa, lưu hoặc xuất file (Word, Excel, PDF, ảnh…), đọc file chưa được đính kèm, mở trang web hay link, tra thông tin mới / thời sự / giá cả hiện tại, chạy lệnh, điều khiển máy, tạo ảnh / video, hoặc người dùng gọi skill – thì chỉ trả lời đúng một dòng: ${ESCALATE_MARK} và không viết gì thêm. Không bao giờ trả lời rằng bạn không có công cụ, chưa thể làm trong phiên / chế độ này hay sẽ làm khi có công cụ: những lúc đó chỉ ghi đúng dòng trên (app tự chuyển sang chế độ có công cụ).`,
   'Ảnh đính kèm: đọc trực tiếp. Dịch, tóm tắt, viết lại, soạn thảo, giải thích, tính toán, trả lời câu hỏi: trả lời luôn.',
   FOCUS_RULE,
 ].join('\n');
+const NO_TOOL_HOLD = 160; // số chữ đầu cần có để biết câu mở đầu "Mình / Em…" có phải lời "không có công cụ" không
 const FAST_FIRST_BYTE_MS = Number(process.env.VP_FAST_FIRST_BYTE_MS) || 45000; // chờ Gateway / model bắt đầu phản hồi
 const FAST_IDLE_MS = Number(process.env.VP_FAST_IDLE_MS) || 60000; // đang trả lời mà im lặng quá lâu
 // model chat chuyên vẽ ảnh (vd muse-image-chat): vẽ xong mới trả về → im lặng lâu là bình thường
@@ -560,7 +561,7 @@ function noteChatModel(model) {
     fs.writeFileSync(path.join(home, 'ltn-chat-model.json'), JSON.stringify({ model, at: Date.now() }));
   } catch { /* không ghi được thì công cụ ảnh tự đoán như cũ */ }
 }
-const { routeTurn, isLight } = require('./chat-route');
+const { routeTurn, isLight, saysNoTool, NO_TOOL_START } = require('./chat-route');
 const { classifyError, explainError } = require('./chat-errors');
 const FAST_FILE_OK = /\.(png|jpe?g|webp|gif)$/i;
 // gọi skill: $simi-tao-anh (cách app chèn) hoặc /simi-tao-anh
@@ -1679,7 +1680,7 @@ class ChatEngine {
     let stopReason = '';
     run.abort = (reason) => { stopReason = reason || STOPPED; ac.abort(); };
     this.running.set(t.id, run);
-    let full = ''; let shown = false; let lastSave = 0; let emitTimer = null; let usage = null; let failure = '';
+    let full = ''; let shown = false; let lastSave = 0; let emitTimer = null; let usage = null; let failure = ''; let refused = false;
     let stalled = 0; let firstByteMs = null; let firstTextMs = null; let idle = null;
     const show = (now) => {
       msg.blocks = [{ kind: 'text', id: 'fast', text: full }];
@@ -1722,9 +1723,15 @@ class ChatEngine {
             if (firstTextMs === null) firstTextMs = Date.now() - t0;
             full += ev.delta;
             // đầu câu trả lời có thể là dấu hiệu "cần công cụ" → chưa hiện cho tới khi chắc chắn không phải
-            if (!shown && (full.length >= ESCALATE_MARK.length || !ESCALATE_MARK.startsWith(full.trimStart()))) shown = !full.trimStart().startsWith(ESCALATE_MARK);
+            const head = full.trimStart();
+            if (!shown && (head.length >= ESCALATE_MARK.length || !ESCALATE_MARK.startsWith(head)) && !head.startsWith(ESCALATE_MARK)) {
+              // model quên dấu mà viết lời "mình chưa thể… vì không có công cụ" → không hiện, chuyển Codex. Câu mở đầu
+              // giống lời từ chối ("Mình…", "Em…", "Xin lỗi…") thì đợi tới NO_TOOL_HOLD chữ rồi mới hiện
+              if (saysNoTool(head)) { refused = true; ac.abort(); break; }
+              if (!(NO_TOOL_START.test(head) && head.length < NO_TOOL_HOLD)) shown = true;
+            }
             if (shown) show();
-            if (!shown && full.trimStart().startsWith(ESCALATE_MARK)) { ac.abort(); break; }
+            if (!shown && head.startsWith(ESCALATE_MARK)) { ac.abort(); break; }
           } else if (ev.type === 'response.completed' || ev.type === 'response.incomplete') {
             const r = ev.response || {}; usage = r.usage || null;
             if (!full && Array.isArray(r.output)) full = r.output.flatMap((o) => (o.content || [])).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
@@ -1735,7 +1742,7 @@ class ChatEngine {
         if (ac.signal.aborted) break;
       }
     } catch (e) {
-      if (!stopReason && !failure && !stalled && !(full.trimStart().startsWith(ESCALATE_MARK))) failure = e.message || String(e);
+      if (!stopReason && !failure && !stalled && !refused && !(full.trimStart().startsWith(ESCALATE_MARK))) failure = e.message || String(e);
     } finally {
       clearTimeout(emitTimer); clearTimeout(idle);
       // chuyển sang Codex thì giữ chỗ (bấm Dừng lúc đang chuyển vẫn ăn); xong / dừng thì nhả
@@ -1754,8 +1761,14 @@ class ChatEngine {
     if (stopReason) { this.running.delete(t.id); if (full && !full.trimStart().startsWith(ESCALATE_MARK)) show(true); return new Promise((resolve) => this._finish(t, msg, { error: stopReason, ms: Date.now() - t0 }, emit, resolve)); }
     // cần công cụ, hoặc lỗi trước khi kịp trả lời → chạy bằng Codex như thường
     // model không viết chữ nào (ví dụ định gọi công cụ) cũng coi là cần công cụ
-    if (full.trimStart().startsWith(ESCALATE_MARK) || (failure && !shown) || (!failure && !full.trim())) {
+    // model nói "không có công cụ / chưa thể làm trong phiên này" (kể cả khi đã hiện ra) → cũng chuyển Codex
+    const noTool = refused || (!failure && full.length < 1500 && saysNoTool(full.trimStart().slice(0, 600)));
+    if (full.trimStart().startsWith(ESCALATE_MARK) || noTool || (failure && !shown) || (!failure && !full.trim())) {
       if (failure) this.emit({ type: 'log', level: 'info', text: 'Trả lời nhanh không được (' + failure + ') → chuyển sang chế độ công cụ' });
+      if (noTool) {
+        msg.route = `${msg.route || ''} → trả lời nhanh báo thiếu công cụ, chuyển Codex`.trim();
+        this.emit({ type: 'log', level: 'info', text: 'Trả lời nhanh nói không có công cụ → chuyển sang chế độ công cụ' });
+      }
       return ESCALATE;
     }
     this.running.delete(t.id);

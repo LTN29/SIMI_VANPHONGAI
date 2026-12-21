@@ -10,8 +10,10 @@
 const ACTION = /(tạo|vẽ|thiết kế|sửa|chỉnh|xóa phông|tách nền)\s+(cái |một |1 )?(ảnh|hình|logo|banner|poster|video|clip)|(mở|vào|truy cập|đọc)\s+(trang|web|link|website|trình duyệt|gmail|facebook|zalo)|tìm (trên|kiếm trên) (mạng|google|web|internet)|tra cứu|tin tức|(tin|giá|thông tin|kết quả|tỷ số) mới nhất|thời tiết|tỷ giá|giá (vàng|xăng|usd|đô|bitcoin|cổ phiếu)|chạy (lệnh|code|script)|cài (đặt|app|phần mềm)|điều khiển (máy|chuột|bàn phím|ứng dụng|app|trình duyệt)|(chụp|xem|nhìn|đọc|quay) màn hình|màn hình (máy tính|của (tôi|mình|em|anh|chị))|(gửi|soạn và gửi) (email|mail|tin)|lưu (lại |vào |thành )(file|tệp|thư mục|máy|word|excel|pdf|ảnh)|xuất (ra|file|thành)|tải (về|xuống|lên)|đăng (bài|lên)|(^|\s)vẽ(\s|$)|\b(logo|poster|banner|thumbnail|mp3|m4a|wav|audio)\b|ghi âm|chép lời|gỡ băng|phụ đề|thu âm|file âm thanh|(làm|cho)( cho)? (nét|rõ|sáng|đẹp)|nét hơn|xo[áa] (chữ|logo|phông|nền|vết)|ghép (ảnh|logo)|cắt (ảnh|hình)|chỉnh màu|trang (này|đang mở)|(bấm|nhấn|click|điền|chọn) (vào |nút|ô |form|link|đường dẫn)|đăng nhập|trình duyệt/i;
 const LINK = /https?:\/\/|www\.|\b[\w-]+\.(com|vn|net|org|io|info|biz)(\.vn)?\b/i;
 // tên loại file / tài liệu + động từ làm việc với nó (tạo, sửa, mở, gửi…) → cần công cụ; chỉ nhắc tên (hỏi cách dùng) → không
-const FILE_NOUN = /\b(file|tệp|thư mục|folder|excel|word|docx?|xlsx?|pptx?|powerpoint|pdf|csv|slide|bảng tính|google sheets?|google docs?)\b/i;
-const FILE_VERB = /(^|\s)(tạo|làm|lập|soạn|xuất|lưu|sửa|chỉnh|mở|đọc|xem|kiểm tra|rà|soát|đối chiếu|so sánh|gửi|tải|chuyển|đổi|ghép|gộp|tách|nén|giải nén|in|đính kèm|thêm|bỏ|xoá|xóa|di chuyển|đổi tên|sao chép|copy|dọn|sắp xếp|lọc|tính|tổng hợp|điền|cập nhật|nhập|trích|tóm tắt|dịch)(\s|$)/i;
+// 21/12/2026: thêm sheet / workbook / dashboard / pivot / slicer / biểu đồ – "thêm bộ lọc vào sheet Dashboard tổng quan" từng đi
+// đường nhanh (không công cụ) → model trả lời "chưa thể sửa vì không có công cụ"
+const FILE_NOUN = /\b(file|tệp|thư mục|folder|excel|word|docx?|xlsx?|pptx?|powerpoint|pdf|csv|slide|bảng tính|google sheets?|google docs?|sheets?|workbook|dashboard|pivot|slicer|chart)\b|biểu đồ|trang tính/i;
+const FILE_VERB = /(^|\s)(tạo|làm|lập|soạn|xuất|lưu|sửa|chỉnh|mở|đọc|xem|kiểm tra|rà|soát|đối chiếu|so sánh|gửi|tải|chuyển|đổi|ghép|gộp|tách|nén|giải nén|in|đính kèm|thêm|bỏ|xoá|xóa|di chuyển|đổi tên|sao chép|copy|dọn|sắp xếp|lọc|tính|tổng hợp|điền|cập nhật|nhập|trích|tóm tắt|dịch|thiết lập|liên kết|kết nối|định dạng|chèn|gắn|dựng|vẽ|áp dụng|làm lại|bổ sung|hoàn thiện|cấu hình)(\s|$)/i;
 // chỉ vào file / dữ liệu trên máy người dùng
 const LOCAL_REF = /(trong|trên) (máy|ổ [a-z]|desktop|thư mục)|ổ [cdef]\b|[a-z]:[\\/]|(file|tệp|bảng|báo giá|báo cáo|hợp đồng) (này|của (anh|chị|em|tôi|mình)|anh gửi|chị gửi|vừa gửi|đính kèm)/i;
 // thành phẩm để in / treo / dán → cần file (Word / PDF / ảnh thiết kế)
@@ -78,4 +80,21 @@ function routeTurn(t, text, atts = [], ments = [], { skillCall = false, fileOk =
   return { fast: true, reason: knowledge ? 'hỏi kiến thức' : writing ? 'việc chữ' : 'trả lời bằng chữ' };
 }
 
-module.exports = { routeTurn, isLight, intentText, prevAssistant, usedTools };
+// Lời "không có công cụ" của model ở đường nhanh (đường này không có công cụ) → app tự chuyển sang Codex thay vì hiện lời từ chối.
+// Chỉ bắt câu model nói về CHÍNH NÓ / phiên này ("mình chưa thể sửa…", "trong phiên này không có…", "khi có công cụ…"),
+// không bắt câu kiến thức ("Excel không có công cụ dịch", "nếu không có quyền truy cập thì nhờ IT").
+const SELF = '(mình|em|tôi|tớ)( hiện( tại| giờ)?| ở đây| bây giờ| lúc này)?';
+const NO_TOOL = new RegExp([
+  `${SELF} (chưa|không) (có|được (cấp|bật|cung cấp|kết nối)) (sẵn )?(công cụ|quyền|khả năng)`,
+  `${SELF} (chưa|không) (thể|có khả năng|làm được) (trực tiếp )?(mở|đọc|xem|sửa|chỉnh|lưu|tạo|ghi|xuất|truy cập|cập nhật|thao tác|chạy|tải|gửi|kiểm tra|tra cứu|tìm|thiết lập|liên kết|vẽ|dựng)`,
+  '(trong|ở) (phiên|chế độ|cuộc trò chuyện|đoạn chat) này[^.!?\\n]{0,80}(không|chưa) (có|thể)',
+  '(không|chưa) (thể|có)[^.!?\\n]{0,100}(trong|ở) (phiên|chế độ|cuộc trò chuyện|đoạn chat) này',
+  '(vì|do) (mình |em |tôi )?(không|chưa) (có|được cấp) (công cụ|quyền truy cập)',
+  'khi (có|được (cấp|bật|cung cấp|kết nối)) (công cụ|quyền)',
+  'lượt sau (sẽ|mới) có',
+].join('|'), 'i');
+// câu mở đầu có thể là lời từ chối → đường nhanh đợi thêm vài chục chữ rồi mới hiện
+const NO_TOOL_START = /^(dạ[,.!]?\s*)?(mình|em|tôi|tớ|xin lỗi|rất tiếc|tiếc là|hiện|trong phiên|ở chế độ|chưa|không)/i;
+const saysNoTool = (text) => NO_TOOL.test(String(text || ''));
+
+module.exports = { routeTurn, isLight, intentText, prevAssistant, usedTools, saysNoTool, NO_TOOL_START };

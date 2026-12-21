@@ -85,4 +85,16 @@
 {"set":"holdout2","id":"Y12","text":"tiếp tục làm phần còn lại đi em","prev":"tools","want":"tools"},
 {"set":"holdout2","id":"Y13","text":"dạ vâng em hiểu rồi","prev":"files","want":"fast"},
 {"set":"holdout2","id":"Y14","text":"thêm logo công ty vào góc phải","prev":"files","want":"tools"},
-{"set":"holdout2","id":"Y15","text":"cổ phiếu FPT phiên hôm nay đóng cửa bao nhiêu","want":"tools"}]
+{"set":"holdout2","id":"Y15","text":"cổ phiếu FPT phiên hôm nay đóng cửa bao nhiêu","want":"tools"},
+{"set":"bug-1221","id":"B01","text":"Thêm bộ lọc Shop, Thời gian, Từ ngày, Đến ngày, Loại quảng cáo vào sheet Dashboard tổng quan, liên kết với KPI, biểu đồ và bảng số liệu","want":"tools"},
+{"set":"bug-1221","id":"B02","text":"sửa sheet Dashboard tổng quan: thêm slicer Shop, Thời gian, Loại quảng cáo để KPI và biểu đồ cập nhật theo lựa chọn","want":"tools"},
+{"set":"bug-1221","id":"B03","text":"làm cho Dashboard tổng quan có bộ lọc Shop, thời gian từ ngày đến ngày, loại quảng cáo nhé","want":"tools"},
+{"set":"bug-1221","id":"B04","text":"em thiết lập bộ lọc cho dashboard giúp anh","prev":"files","want":"tools"},
+{"set":"bug-1221","id":"B05","text":"thêm biểu đồ doanh thu theo tháng vào workbook","want":"tools"},
+{"set":"bug-1221","id":"B06","text":"tạo pivot table tổng hợp chi phí quảng cáo theo shop","want":"tools"},
+{"set":"bug-1221","id":"B07","text":"vẽ biểu đồ cột so sánh doanh thu 3 shop","want":"tools"},
+{"set":"bug-1221","id":"B08","text":"Dashboard là gì vậy em","want":"fast"},
+{"set":"bug-1221","id":"B09","text":"biểu đồ tròn khác biểu đồ cột thế nào","want":"fast"},
+{"set":"bug-1221","id":"B10","text":"nên dùng biểu đồ nào để thể hiện doanh thu theo tháng","want":"fast"},
+{"set":"bug-1221","id":"B11","text":"viết giúp anh mô tả sản phẩm cho bộ lọc nước RO 9 cấp","want":"fast"},
+{"set":"bug-1221","id":"B12","text":"cách tạo slicer trong Excel","want":"fast"}]

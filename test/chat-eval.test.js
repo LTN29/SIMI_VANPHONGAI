@@ -11,7 +11,7 @@ const { EventEmitter } = require('events');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vpai-eval-codex-'));
 process.env.CODEX_HOME = home;
 const { ChatEngine } = require('../src/chat');
-const { routeTurn } = require('../src/chat-route');
+const { routeTurn, saysNoTool } = require('../src/chat-route');
 const { classifyError, explainError, redact } = require('../src/chat-errors');
 const { CodexAppServer } = require('../src/codex-server');
 
@@ -24,7 +24,7 @@ function threadWith(prev) {
   return { origin: '', messages: msgs };
 }
 
-test('phân loại nhanh / công cụ: 88 câu thật (chào, kiến thức, viết, giá / tin hiện tại, link, file, ảnh, web, máy, nối tiếp, nói vòng vo) đều đúng', () => {
+test('phân loại nhanh / công cụ: 100 câu thật (chào, kiến thức, viết, giá / tin hiện tại, link, file, ảnh, web, máy, nối tiếp, nói vòng vo, sheet / Dashboard) đều đúng', () => {
   const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'chat-route-cases.json'), 'utf8'));
   assert.ok(cases.length >= 80);
   const wrong = [];
@@ -144,4 +144,25 @@ test('stderr của Codex: giữ dòng lỗi (đã che key) → báo qua sự ki�
   assert.match(err.message, /đã dừng \(mã 3\): .*MCP server simi_browser failed to start/);
   assert.doesNotMatch(err.message, /sk-abcdefghijklmnop1234/);
   assert.equal(lines.length, 1, 'bỏ dòng nhiễu metadata, giữ dòng ERROR');
+});
+
+test('nhận ra lời "không có công cụ" của model (để đường nhanh chuyển Codex), không nhầm câu kiến thức', () => {
+  const refusals = [
+    'Mình chưa thể sửa trực tiếp sheet “Dashboard tổng quan” trong phiên này vì không có công cụ chỉnh và lưu workbook Excel.',
+    'Khi có công cụ chỉnh sửa Excel, mình sẽ thiết lập các bộ lọc Shop, Thời gian.',
+    'Dạ, hiện em không có quyền truy cập file trên máy anh.',
+    'Ở chế độ này em không thể mở link.',
+    'Em chưa thể tra cứu giá vàng hôm nay.',
+    'Lượt sau sẽ có công cụ.',
+  ];
+  const answers = [
+    'Excel không có công cụ dịch tự động, anh dùng Google Dịch nhé.',
+    'Nếu không có quyền truy cập, anh nhờ IT cấp quyền.',
+    'Trong phiên bản Excel 2016 không có hàm XLOOKUP.',
+    'Mình gợi ý 3 cách lọc dữ liệu: dùng Slicer, dùng FILTER, dùng Pivot.',
+    'Dạ, VAT là thuế gián thu.',
+    'Em chào anh! Em có thể giúp gì ạ?',
+  ];
+  for (const s of refusals) assert.equal(saysNoTool(s), true, s);
+  for (const s of answers) assert.equal(saysNoTool(s), false, s);
 });
