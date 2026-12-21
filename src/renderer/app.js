@@ -132,7 +132,6 @@
   function save() { store.set('vp.drafts', S.drafts); store.set('vp.tasks', S.tasks.slice(-60)); }
   function fmtElapsed(ms) { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
   function cleanErr(e) { return String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
-  const brandOf = (src) => (S.sources[src] && S.sources[src].brand) || 'sim';
   const shortSource = (src, model) => window.shortSource(src, model); // định nghĩa trong office.js
   // ảnh đại diện chibi vẽ theo tóc / da / áo / kiểu tóc của nhân vật
   const SKINS = ['#f1c9a5', '#e2ae84', '#f6d7bd', '#c98e62', '#ebbf98', '#d9a074'];
@@ -531,18 +530,21 @@
   // ---------------- dải nhân sự ----------------
   function renderRoster() {
     const box = $('#roster');
+    // dòng 2 khi rảnh: chỉ tên model cho gọn (GPT-6 Luna, Sonnet…); chưa chọn model thì tên nguồn – đủ "nguồn · model" trong tooltip
+    const modelLabel = (a) => (a.model ? window.prettyModel(a.model) : shortSource(a.source, ''));
     box.replaceChildren(...S.cfg.agents.map((a) => {
       const st = S.agentNote[a.id] || { state: 'idle', note: '' };
       const ok = connected(a.source);
       const ss = stat(a.id);
-      return el('button', { class: `member st-${st.state}`, title: `${a.name} – ${a.title}\n${a.role}\nBấm để tương tác`, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); openInteract(a.id, r.left, r.bottom + 6); } },
-        el('span', { class: 'mav' }, avatar(a, 38), el('i', { class: 'ring' }), el('span', { class: 'mood', text: moodEmoji(ss) }), a.id === crownId() ? el('span', { class: 'crown', text: '👑' }) : null),
+      const sub = st.state === 'working' ? (st.note || 'Đang làm') : st.state === 'error' ? 'Gặp lỗi' : modelLabel(a);
+      const tip = [`${a.name} – ${a.title}`, a.role, st.state === 'working' ? sub : st.state === 'error' ? 'Gặp lỗi – bấm để xem' : `${shortSource(a.source, a.model)}${ok === false ? ' (chưa kết nối)' : ''}`, `Năng lượng ${ss.energy}%`, 'Bấm để tương tác'].filter(Boolean).join('\n');
+      return el('button', { class: `member st-${st.state}`, title: tip, 'aria-label': `${a.name}, ${a.title}`, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); openInteract(a.id, r.left, r.bottom + 6); } },
+        el('span', { class: 'mav' }, avatar(a, 32), el('i', { class: 'ring' }), el('span', { class: 'mood', text: moodEmoji(ss) }), a.id === crownId() ? el('span', { class: 'crown', text: '👑' }) : null),
         el('span', { class: 'mtx' },
-          el('b', {}, a.name, a.isManager ? el('em', { class: 'star', text: '★' }) : null),
-          el('small', { text: st.state === 'working' ? (st.note || 'Đang làm') : st.state === 'error' ? 'Gặp lỗi – bấm để xem' : 'Đang rảnh' }),
-          el('span', { class: 'mchip', style: `--b:${BRAND[brandOf(a.source)]}`, title: a.model || '' }, el('i', { class: 'dot' + (ok === false ? ' off' : '') }), el('span', { class: 'mct', text: shortSource(a.source, a.model) })),
-          el('span', { class: 'ebar' + (ss.energy < 30 ? ' low' : ''), title: `Năng lượng ${ss.energy}%` }, el('i', { style: `width:${ss.energy}%` }))));
-    }), el('button', { class: 'member add', title: 'Thêm bàn mới', disabled: S.cfg.agents.length >= 6, onclick: async () => { const id = await addDesk(); if (id) openDesk(id); } }, icon('plus'), el('small', { text: 'Thêm bàn' })));
+          el('b', {}, el('span', { class: 'nm', text: a.name }), a.isManager ? el('em', { class: 'star', text: '★' }) : null),
+          el('span', { class: 'msub' }, st.state === 'idle' && ok === false ? el('i', { class: 'dot off' }) : null, el('span', { text: sub })),
+          el('span', { class: 'ebar' + (ss.energy < 30 ? ' low' : '') }, el('i', { style: `width:${ss.energy}%` }))));
+    }), el('button', { class: 'member add', title: S.cfg.agents.length >= 6 ? 'Phòng đã đủ 6 bàn' : 'Thêm bàn mới', disabled: S.cfg.agents.length >= 6, onclick: async () => { const id = await addDesk(); if (id) openDesk(id); } }, icon('plus'), el('small', { text: 'Thêm bàn' })));
   }
 
   function updateBanner() {
