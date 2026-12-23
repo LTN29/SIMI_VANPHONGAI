@@ -62,7 +62,8 @@
             el('button', { class: 'btn small lb-stbtn', id: 'lbStatusBtn', title: 'Đặt trạng thái: tập trung, đang họp, đi ăn…', onclick: (e) => openStatusMenu(e) }),
             el('button', { class: 'btn small lb-ic', id: 'lbWardrobe', title: 'Tủ đồ – đổi kiểu tóc, áo, phụ kiện', 'aria-label': 'Tủ đồ', onclick: openWardrobe }, '👕'),
             el('button', { class: 'btn small lb-ic', id: 'lbHide', onclick: toggleHidden }),
-            el('button', { class: 'btn small lb-cine-btn', id: 'lbCineBtn', title: 'Chiếu video YouTube cho cả quán cùng xem', onclick: toggleCinema }, '🎬 Màn chiếu')),
+            el('button', { class: 'btn small lb-cine-btn', id: 'lbCineBtn', title: 'Chiếu video YouTube cho cả quán cùng xem', onclick: toggleCinema }, '🎬 Màn chiếu'),
+            el('button', { class: 'btn small lb-cine-btn', id: 'lbGamesBtn', title: 'Góc giải trí: thả trái cây, xếp hình, xếp khối (hoặc bấm máy game trong khu Game)', onclick: () => openGames() }, '🎮 Trò chơi')),
           el('span', { class: 'grow' }),
           el('button', { class: 'btn small lb-npcbtn', id: 'lbNpcBtn', title: 'Đi tới quầy lễ tân hỏi Trợ lý SIMI: hướng dẫn từng bước, mẹo dùng AI (phím F1)', onclick: () => goNpc() }, U.simiBot('lb'), 'Trợ lý SIMI'),
           el('div', { class: 'lb-bar' },
@@ -394,6 +395,7 @@
         onTableClick: (t, x, y) => window.VPPoolUI && window.VPPoolUI.tableMenu(t, x, y),
         onFortune: () => window.VPFortune && window.VPFortune.open({ me: L.me, share: L.me && L.status.state === 'online' ? (text) => quickSay(text) : null }),
         onIdeas: () => openIdeas(),
+        onArcade: (game) => openGames(game), // 🎮 3 máy game thùng ở khu Game: Thả trái cây / Xếp hình / Xếp khối
         npcGreeting: () => `Chào ${L.me ? L.me.name : 'bạn'}! Cần giúp gì không? Bấm vào mình nhé 👋`,
         onDance: (style, byMove) => { L.myDance = style; renderDancePick(); if (!byMove && L.status.state === 'online' && L.features.has('dance')) window.vp.lobby.presence({ dance: style }); },
         onFloor: (on) => { L.onFloor = on; renderDancePick(); },
@@ -1475,6 +1477,12 @@
       updatePresence();
     }
     if (e.type === 'task') { L.working = e.status === 'running' || (L.working && e.status === 'queued'); updatePresence(); }
+  }
+
+  // 🎮 Góc giải trí (games.js): ở Sảnh và đang online thì khoe điểm hết ván lên kênh chat chung
+  function openGames(game) {
+    if (!window.VPGames) return;
+    window.VPGames.open(game, { share: L.me && L.status.state === 'online' ? (text) => quickSay(text) : null });
   }
 
   // ================= API cho chat.js / app.js =================

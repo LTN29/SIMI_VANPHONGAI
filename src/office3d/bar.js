@@ -1029,6 +1029,39 @@ function arcadeTex(seed) {
     g.fillStyle = '#ffd34d'; g.font = 'bold 18px monospace'; g.fillText('SCORE 0' + (12000 + seed * 3170), 12, h - 10);
   });
 }
+// màn hình chờ của 3 máy game thùng = đúng trò chơi mở ra khi bấm (Góc giải trí – games.js)
+function gameScreenTex(kind) {
+  return canvasTex(256, 200, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, { fruit: '#2a0a26', tetris: '#140a3a', blocks: '#05263a' }[kind]); bg.addColorStop(1, '#000');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const cols = ['#45c7e8', '#f5c518', '#a06bf0', '#4cc76a', '#ef5b63', '#3f7df0', '#f59a3a'];
+    const sq = (x, y, s, c) => { g.fillStyle = c; g.fillRect(x + 1, y + 1, s - 2, s - 2); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 3, y + 2, s - 6, 2); };
+    if (kind === 'tetris') {
+      const c = 13, ox = 89, oy = 14;
+      g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2; g.strokeRect(ox - 2, oy - 2, c * 6 + 4, c * 10 + 4);
+      [[1, 1, 0, 1, 1, 1], [1, 1, 1, 1, 0, 1], [0, 1, 1, 1, 1, 1]].forEach((r, j) => r.forEach((v, i) => { if (v) sq(ox + i * c, oy + (7 + j) * c, c, cols[(i * 3 + j) % 7]); }));
+      [[2, 2], [3, 2], [4, 2], [3, 3]].forEach(([x, y]) => sq(ox + x * c, oy + y * c, c, cols[2]));
+    } else if (kind === 'blocks') {
+      const c = 17, ox = 77, oy = 12;
+      for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(ox + q * c + 1, oy + r * c + 1, c - 2, c - 2); }
+      [[0, 0], [1, 0], [2, 0], [0, 1], [4, 3], [5, 3], [4, 4], [5, 4], [1, 5], [2, 5], [3, 5], [5, 0], [5, 1]].forEach(([q, r], i) => sq(ox + q * c, oy + r * c, c, cols[(i >> 1) % 7]));
+    } else { // hũ trái cây: quả nhỏ dưới, dưa hấu trên cùng
+      g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 3; g.beginPath(); g.moveTo(66, 14); g.lineTo(66, 156); g.lineTo(190, 156); g.lineTo(190, 14); g.stroke();
+      const fruit = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(x - r * 0.35, y - r * 0.4, r * 0.25, r * 0.14, -0.6, 0, 7); g.fill(); };
+      [[82, 146, 9, '#ef3b55'], [101, 145, 10, '#ff5468'], [123, 143, 12, '#9b6bf2'], [150, 140, 15, '#ff8a1f'], [176, 143, 12, '#f2464a'], [92, 118, 17, '#ffd23a'], [131, 112, 19, '#b7dc78'], [168, 116, 15, '#ffa48f']].forEach(([x, y, r, c]) => fruit(x, y, r, c));
+      fruit(128, 66, 26, '#3fae4a'); g.strokeStyle = '#1f7a32'; g.lineWidth = 3;
+      for (const dx of [-14, -5, 4, 13]) { g.beginPath(); g.moveTo(128 + dx, 42); g.quadraticCurveTo(128 + dx * 1.25, 66, 128 + dx, 90); g.stroke(); }
+      g.strokeStyle = 'rgba(255,90,100,.8)'; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(68, 34); g.lineTo(188, 34); g.stroke(); g.setLineDash([]);
+    }
+    g.fillStyle = '#ffd34d'; g.font = '900 22px "Nunito", "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText({ fruit: 'THẢ TRÁI CÂY', tetris: 'XẾP HÌNH', blocks: 'XẾP KHỐI' }[kind], w / 2, h - 12);
+  });
+}
+// vùng bấm vô hình của 1 máy chơi được → Lobby3D gọi opts.onArcade(game), nhân vật đi tới chỗ đứng chơi (spot)
+function arcadeHit(scene, out, x, y, z, w, h, d, game, spot) {
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(x, y, z); hit.userData = { action: 'game', game, spot }; scene.add(hit); out.clickables.push(hit);
+}
 function neonText(text, color, sub) {
   return canvasTex(1024, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -1069,7 +1102,8 @@ function buildGameZone({ scene, add, box, block, seat, out }) {
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: neonText('GAME ZONE', '#b26bff'), transparent: true, toneMapped: false, depthWrite: false }));
   sign.position.set(20.8, 2.95, BAR.minZ + 0.07); scene.add(sign);
 
-  // máy game thùng (3 cái) dựa tường
+  // máy game thùng (3 cái) dựa tường – bấm để chơi Thả trái cây / Xếp hình / Xếp khối (Góc giải trí)
+  const ARCADE = ['fruit', 'tetris', 'blocks'];
   [15.5, 16.65, 17.8].forEach((x, i) => {
     const g = new THREE.Group(); g.position.set(x, 0, BAR.minZ + 0.5); scene.add(g);
     const bodyM = std(['#ff4fa3', '#2f8cf0', '#45d2b4'][i], 0.5);
@@ -1082,8 +1116,9 @@ function buildGameZone({ scene, add, box, block, seat, out }) {
     add(new THREE.SphereGeometry(0.035, 10, 8), std('#ff5a5f', 0.3), -0.18, 1.1, 0.32, g, flat);
     add(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10), std('#ffd34d', 0.3), 0.1, 1.08, 0.3, g, flat);
     add(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10), std('#4aa8ff', 0.3), 0.2, 1.08, 0.3, g, flat);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), new THREE.MeshBasicMaterial({ map: arcadeTex(i + 3), toneMapped: false }));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), new THREE.MeshBasicMaterial({ map: gameScreenTex(ARCADE[i]), toneMapped: false }));
     scr.position.set(0, 1.56, 0.075); scr.rotation.x = -0.18; g.add(scr);
+    arcadeHit(scene, out, x, 1.05, BAR.minZ + 0.5, 0.9, 2.1, 0.8, ARCADE[i], { x, z: BAR.minZ + 1.45 });
     lightPool(scene, x, BAR.minZ + 1.3, 0.8, ['#ff6fb5', '#4aa8ff', '#45d2b4'][i], 0.28);
   });
   block(15.0, BAR.minZ, 18.3, BAR.minZ + 1.0);

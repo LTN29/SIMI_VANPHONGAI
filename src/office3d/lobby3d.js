@@ -285,6 +285,7 @@ class Lobby3D {
     const list = this.world.clickables || [];
     if (!list.length) return null;
     const hit = this.ray(clientX, clientY).intersectObjects(list, false)[0];
+    this.picked = hit ? hit.object.userData : null; // máy chơi game: { game, spot }
     return hit ? hit.object.userData.action : null;
   }
   pickSeat(clientX, clientY) {
@@ -344,6 +345,7 @@ class Lobby3D {
         const st = !p && !cat && !npc && table < 0 && !action && this.pickSeat(e.clientX, e.clientY);
         if (action === 'fortune') { this.walkSelf(FORTUNE.x, FORTUNE.z + 0.9, true); this.opts.onFortune && this.opts.onFortune(); }
         else if (action === 'ideas') { this.walkSelf(IDEAS.x + 0.6, BAR.minZ + 1.3, true); this.opts.onIdeas && this.opts.onIdeas(); }
+        else if (action === 'game') { const u = this.picked || {}; if (u.spot) this.walkSelf(u.spot.x, u.spot.z, true); this.opts.onArcade && this.opts.onArcade(u.game); }
         else if (npc) { this.npcWave(); this.opts.onNpcClick && this.opts.onNpcClick(e.clientX, e.clientY); }
         else if (table >= 0) this.opts.onTableClick && this.opts.onTableClick(table, e.clientX, e.clientY);
         else if (cat) this.opts.onCatClick && this.opts.onCatClick(e.clientX, e.clientY);
