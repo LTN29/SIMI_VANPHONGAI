@@ -9,6 +9,9 @@
 // việc rõ ràng cần công cụ (thao tác, tạo ảnh, tin mới có từ khoá cố định…) – giữ từ bản cũ, bỏ phần "chỉ nhắc tên loại file"
 const ACTION = /(tạo|vẽ|thiết kế|sửa|chỉnh|xóa phông|tách nền)\s+(cái |một |1 )?(ảnh|hình|logo|banner|poster|video|clip)|(mở|vào|truy cập|đọc)\s+(trang|web|link|website|trình duyệt|gmail|facebook|zalo)|tìm (trên|kiếm trên) (mạng|google|web|internet)|tra cứu|tin tức|(tin|giá|thông tin|kết quả|tỷ số) mới nhất|thời tiết|tỷ giá|giá (vàng|xăng|usd|đô|bitcoin|cổ phiếu)|chạy (lệnh|code|script)|cài (đặt|app|phần mềm)|điều khiển (máy|chuột|bàn phím|ứng dụng|app|trình duyệt)|(chụp|xem|nhìn|đọc|quay) màn hình|màn hình (máy tính|của (tôi|mình|em|anh|chị))|(gửi|soạn và gửi) (email|mail|tin)|lưu (lại |vào |thành )(file|tệp|thư mục|máy|word|excel|pdf|ảnh)|xuất (ra|file|thành)|tải (về|xuống|lên)|đăng (bài|lên)|(^|\s)vẽ(\s|$)|\b(logo|poster|banner|thumbnail|mp3|m4a|wav|audio)\b|ghi âm|chép lời|gỡ băng|phụ đề|thu âm|file âm thanh|(làm|cho)( cho)? (nét|rõ|sáng|đẹp)|nét hơn|xo[áa] (chữ|logo|phông|nền|vết)|ghép (ảnh|logo)|cắt (ảnh|hình)|chỉnh màu|trang (này|đang mở)|(bấm|nhấn|click|điền|chọn) (vào |nút|ô |form|link|đường dẫn)|đăng nhập|trình duyệt/i;
 const LINK = /https?:\/\/|www\.|\b[\w-]+\.(com|vn|net|org|io|info|biz)(\.vn)?\b/i;
+// đọc chữ / tài liệu thành giọng nói (file mp3) – cần công cụ text_to_speech; 12/2026: "đọc đoạn này thành giọng nói", "voice-over",
+// "đọc to cho anh nghe" từng đi đường nhanh (không công cụ) → model trả lời "chưa có công cụ"
+const SPEECH = /(thành|ra|sang) (giọng( nói| đọc| nữ| nam)?|file (nghe|âm thanh|audio|mp3|ghi âm)|âm thanh|audio|mp3|tiếng nói|sách nói)|đọc (to|thành tiếng|lên)\b|cho (anh|chị|em|tôi|mình) nghe|voice[- ]?over|lồng tiếng|thuyết minh|text[- ]to[- ]speech|\btts\b/i;
 // tên loại file / tài liệu + động từ làm việc với nó (tạo, sửa, mở, gửi…) → cần công cụ; chỉ nhắc tên (hỏi cách dùng) → không
 // 21/12/2026: thêm sheet / workbook / dashboard / pivot / slicer / biểu đồ – "thêm bộ lọc vào sheet Dashboard tổng quan" từng đi
 // đường nhanh (không công cụ) → model trả lời "chưa thể sửa vì không có công cụ"
@@ -73,6 +76,7 @@ function routeTurn(t, text, atts = [], ments = [], { skillCall = false, fileOk =
   const knowledge = KNOWLEDGE.test(s.trim());
   // câu hỏi thuần (cách làm, vì sao, khác nhau thế nào…) không kèm lời nhờ làm → trả lời bằng chữ
   if (knowledge && !REQUEST.test(s) && !atts.length) return { fast: true, reason: 'hỏi kiến thức' };
+  if (!writing && SPEECH.test(it)) return { fast: false, reason: 'đọc thành giọng nói' };
   if (ACTION.test(it)) return { fast: false, reason: 'thao tác / tạo ảnh / tin mới' };
   if (PLATFORM.test(it)) return { fast: false, reason: 'thao tác trên trang / sàn' };
   if (!knowledge && FILE_NOUN.test(it) && FILE_VERB.test(it)) return { fast: false, reason: 'tạo / sửa file' };

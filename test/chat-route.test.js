@@ -19,6 +19,16 @@ test('nhờ viết lại đoạn mô tả sản phẩm có chữ "điều khiể
   assert.ok(fast('Cảm ơn em, giải thích thêm vì sao chọn giọng văn này?', thread(true)));
 });
 
+test('đọc chữ / tài liệu thành giọng nói (mp3) → Codex (cần công cụ text_to_speech); hỏi cách làm → ⚡', () => {
+  assert.ok(!fast('Chuyển file Tong_hop_Ky_nang_ban_hang_tuyet_dinh_Grant_Cardone.docx thành MP3 giọng nữ tiếng Việt, đọc nguyên văn toàn bộ, không tóm tắt.'));
+  assert.ok(!fast('đọc đoạn giới thiệu này thành giọng nói giúp anh'));
+  assert.ok(!fast('làm voice-over cho kịch bản quảng cáo 3 câu'));
+  assert.ok(!fast('đọc to tài liệu này cho anh nghe'));
+  assert.ok(!fast('Đoạn: Xin chào quý khách.\nĐọc thành file mp3 giọng nam'));
+  assert.ok(fast('cách chuyển văn bản thành giọng nói là gì'));
+  assert.ok(fast('Viết lời thuyết minh: sản phẩm mới ra mắt, pin 60 phút'), 'nhờ viết lời thuyết minh (việc chữ) vẫn ⚡');
+});
+
 test('việc cần công cụ → Codex', () => {
   assert.ok(!fast('Mở trang shopee xem giá giúp tôi'));
   assert.ok(!fast('Đọc nội dung này rồi tóm tắt https://simi.vn/san-pham'));

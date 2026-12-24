@@ -147,6 +147,11 @@
 .mfile .fmeta span { font-size: 12px; }
 .mfile .linkbtn { color: var(--muted); font-weight: 400; }
 .mfile .linkbtn:hover { color: var(--accent); }
+.mfile.audio { flex-direction: column; align-items: stretch; gap: 8px; grid-column: span 2; }
+.mfile.audio .arow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mfile.audio .aplay { align-self: flex-start; }
+.mfile.audio .aplayer { width: 100%; height: 36px; }
+@media (max-width: 640px) { .mfile.audio { grid-column: auto; } }
 
 /* user turn: soft neutral bubble, same ink as everything else */
 .cmsg.me .ubub { background: var(--csurface); color: var(--text); border: 1px solid var(--cline); border-radius: 18px; padding: 10px 16px; box-shadow: none; max-width: 72%; }

@@ -95,6 +95,8 @@ function taskDir(d) {
   return p;
 }
 const canOpenChatFile = (p) => typeof p === 'string' && (insideOutput(p) || chat.canAccess(p));
+const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|oga|opus|aac|flac)$/i;
+const MAX_AUDIO = 400 * 1024 * 1024;
 
 const THUMB_SIDE = 720;
 const thumbMem = new Map();
@@ -702,6 +704,12 @@ function registerIpc() {
   handle('chat:thumb', (p) => {
     if (!canOpenChatFile(p)) throw new Error('Không được phép');
     return chatThumb(p);
+  });
+  // nghe file âm thanh ngay trong khung chat (vd file mp3 công cụ đọc văn bản vừa tạo): trả byte để giao diện phát bằng blob
+  handle('chat:audioBytes', (p) => {
+    if (!canOpenChatFile(p) || !AUDIO_EXT.test(String(p))) throw new Error('Không được phép');
+    if (fs.statSync(p).size > MAX_AUDIO) throw new Error('File âm thanh quá lớn để phát trong app – bấm Mở để nghe bằng trình phát của máy.');
+    return fs.readFileSync(p);
   });
   handle('chat:openFile', (p) => { if (!canOpenChatFile(p)) throw new Error('Không được phép'); return shell.openPath(p); });
   handle('chat:showFile', (p) => { if (canOpenChatFile(p)) shell.showItemInFolder(p); });

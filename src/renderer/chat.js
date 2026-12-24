@@ -1125,7 +1125,7 @@
     if (m.status === 'running' && !blocks.length) body.append(el('div', { class: 'typing' }, el('i'), el('i'), el('i'), el('span', { text: `${a ? a.name : 'SIMI'} đang suy nghĩ…` })));
     else if (m.status === 'running' && blocks.length && blocks[blocks.length - 1].kind === 'text') body.append(el('div', { class: 'typing small' }, el('i'), el('i'), el('i')));
     if (m.files && m.files.length) {
-      body.append(el('div', { class: 'mfiles' }, m.files.map((f) => el('div', { class: 'mfile' + (f.image ? ' img' : '') },
+      body.append(el('div', { class: 'mfiles' }, m.files.map((f) => AUDIO_FILE.test(f.name) ? audioCard(f) : el('div', { class: 'mfile' + (f.image ? ' img' : '') },
         f.image ? el('button', { class: 'mprev', title: 'Mở ảnh', onclick: () => window.vp.chat.openFile(f.path) }, thumb(f.path, f.name)) : el('span', { class: 'fic', text: fileExt(f.name) }),
         el('div', { class: 'fmeta' }, el('b', { text: f.name, title: f.path }),
           el('span', {}, el('button', { class: 'linkbtn small', text: 'Mở', onclick: () => window.vp.chat.openFile(f.path) }), ' · ', el('button', { class: 'linkbtn small', text: 'Mở thư mục', onclick: () => window.vp.chat.showFile(f.path) })))))));
@@ -1146,6 +1146,30 @@
   }
   // file tile shows the extension (PDF, DOCX…) instead of an emoji
   const fileExt = (n) => ((/\.([a-z0-9]{1,5})$/i.exec(n) || [])[1] || 'FILE').toUpperCase();
+
+  // file âm thanh (vd mp3 đọc tài liệu): nghe ngay trong khung chat; file chỉ được nạp khi bấm Nghe (không làm chậm đoạn chat dài)
+  const AUDIO_FILE = /\.(mp3|m4a|wav|ogg|oga|opus|aac|flac)$/i;
+  const AUDIO_TYPE = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac' };
+  function audioCard(f) {
+    const { el } = U;
+    const card = el('div', { class: 'mfile audio' });
+    const meta = el('div', { class: 'fmeta' }, el('b', { text: f.name, title: f.path }),
+      el('span', {}, el('button', { class: 'linkbtn small', text: 'Mở', onclick: () => window.vp.chat.openFile(f.path) }), ' · ', el('button', { class: 'linkbtn small', text: 'Mở thư mục', onclick: () => window.vp.chat.showFile(f.path) })));
+    const play = el('button', { class: 'btn mini aplay', text: '▶ Nghe', title: 'Nghe ngay trong app', onclick: async () => {
+      play.disabled = true; play.textContent = 'Đang mở…';
+      try {
+        const bytes = await window.vp.chat.audioBytes(f.path);
+        const ext = (/\.([a-z0-9]+)$/i.exec(f.name) || [])[1] || 'mp3';
+        const url = URL.createObjectURL(new Blob([bytes], { type: AUDIO_TYPE[ext.toLowerCase()] || 'audio/mpeg' }));
+        const audio = el('audio', { class: 'aplayer', controls: true, preload: 'auto' });
+        audio.src = url;
+        play.replaceWith(audio);
+        audio.play().catch(() => {});
+      } catch (err) { play.disabled = false; play.textContent = '▶ Nghe'; U.toast(U.cleanErr(err), true); }
+    } });
+    card.append(el('div', { class: 'arow' }, el('span', { class: 'fic', text: fileExt(f.name) }), meta), play);
+    return card;
+  }
 
   // ================= hỏi quyền (Codex xin phép) =================
   function askEl(b, m) {
