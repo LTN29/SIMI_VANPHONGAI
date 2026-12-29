@@ -24,6 +24,8 @@ function splitSnapshot(raw) {
 // không phải lỗi máy: app báo rõ cho người dùng + AI và đưa cách khác (Chrome SIMI – Chrome thật; hoặc đăng nhập bằng email).
 const GOOGLE_REJECTED = /^https:\/\/accounts\.google\.com\/(?:v\d+\/)?signin\/rejected/i;
 const GOOGLE_HOST = /^https:\/\/accounts\.google\.com\//i;
+// trang đòi đăng nhập mà người dùng đã đăng nhập sẵn trên Chrome → chép đăng nhập sang bằng 1 nút của SIMI cho Chrome
+const SHARE_HINT = 'Nếu trang này đã đăng nhập sẵn trên Chrome: mở trang đó trên Chrome → bấm SIMI (biểu tượng extension) → nút + → «Dùng đăng nhập trang này trong Văn Phòng AI» → Chia sẻ; xong gọi lại công cụ (không cần đăng nhập lại). Không áp dụng cho tài khoản Google.';
 const GBLOCK_NOTE = 'Google từ chối đăng nhập tài khoản Google trong khung trình duyệt của app (chính sách của Google với mọi trình duyệt nhúng – thử lại không được). '
   + 'KHÔNG thử đăng nhập Google lại. Báo người dùng chọn trên thanh báo của khung: «Mở bằng Chrome SIMI» (Chrome thật, đăng nhập Google được) hoặc đăng nhập trang đó bằng email / mật khẩu riêng của trang thay cho nút Google.';
 
@@ -282,6 +284,31 @@ class BrowserPane {
       });
     });
     this.ses = s; return s;
+  }
+
+  // đăng nhập 1 trang người dùng chia sẻ từ Chrome (SIMI cho Chrome → chrome-link): thay cookie của tên miền đó trong phiên
+  // trình duyệt cạnh khung chat bằng bản của Chrome, rồi tải lại các tab đang mở trang đó. Không ghi giá trị cookie ra log.
+  async importCookies({ site, cookies }) {
+    const s = this.session();
+    const urlOf = (c) => `${c.secure ? 'https' : 'http'}://${String(c.domain).replace(/^\./, '')}${c.path || '/'}`;
+    const inSite = (d) => { const h = String(d || '').replace(/^\./, ''); return h === site || h.endsWith('.' + site); };
+    for (const c of (await s.cookies.get({})).filter((x) => inSite(x.domain))) {
+      try { await s.cookies.remove(urlOf(c), c.name); } catch { /* cookie đã mất */ }
+    }
+    let imported = 0; let failed = 0;
+    for (const c of cookies) {
+      const det = { url: urlOf(c), name: c.name, value: c.value, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite || 'unspecified' };
+      if (!c.hostOnly) det.domain = c.domain; // cookie dùng chung cho tên miền con
+      if (c.expirationDate) det.expirationDate = c.expirationDate;
+      try { await s.cookies.set(det); imported++; } catch { failed++; }
+    }
+    await s.cookies.flushStore().catch(() => {});
+    for (const t of this.tabs.values()) {
+      const wc = t.view.webContents;
+      try { if (!wc.isDestroyed() && inSite(new URL(wc.getURL()).hostname)) wc.reload(); } catch { /* tab trống */ }
+    }
+    this.emit({ type: 'toast', text: `🔑 Trình duyệt cạnh khung chat đã dùng đăng nhập ${site} từ Chrome (${imported} cookie)`, error: !imported });
+    return { site, imported, failed };
   }
 
   newTab(url, { background = false } = {}) {
@@ -744,12 +771,12 @@ class BrowserPane {
         this.status('');
         const login = out.some((x) => /đăng nhập|log ?in|sign ?in|captcha|xác minh|verify/i.test(String(x).slice(0, 600)));
         return [{ type: 'text', text: out.map((x, i) => `### ${i + 1}/${out.length}\n${x}`).join('\n\n---\n\n')
-          + (login ? '\n\n(Có trang đòi đăng nhập / xác minh: nhờ người dùng đăng nhập ngay trong Trình duyệt SIMI cạnh khung chat – đã mở trang đầu ở đó – rồi gọi lại.)' : '') }];
+          + (login ? '\n\n(Có trang đòi đăng nhập / xác minh: nhờ người dùng đăng nhập ngay trong Trình duyệt SIMI cạnh khung chat – đã mở trang đầu ở đó – rồi gọi lại. ' + SHARE_HINT + ')' : '') }];
       }
       case 'browser_open_window': {
         // tương thích skill cũ của Chrome SIMI: hiện trang để người dùng tự đăng nhập / xác minh – nay ngay trong khung cạnh chat
         if (args.url) { this.wc().loadURL(normUrl(args.url)).catch(() => {}); await sleep(200); await this.waitLoad(this.wc(), 15000); }
-        return [{ type: 'text', text: `Đã mở ${this.wc().getURL()} ở Trình duyệt SIMI cạnh khung chat. Nhờ người dùng đăng nhập / xác minh ngay trong khung đó rồi gọi lại công cụ đọc trang (browser_read_pages / browser_snapshot).` }];
+        return [{ type: 'text', text: `Đã mở ${this.wc().getURL()} ở Trình duyệt SIMI cạnh khung chat. Nhờ người dùng đăng nhập / xác minh ngay trong khung đó rồi gọi lại công cụ đọc trang (browser_read_pages / browser_snapshot). ${SHARE_HINT}` }];
       }
       case 'browser_read': await this.waitLoad(this.wc(), 8000); return [{ type: 'text', text: await this.run(`${READ}(${Math.min(200000, Number(args.max_chars) || 40000)})`) }];
       case 'browser_screenshot': {

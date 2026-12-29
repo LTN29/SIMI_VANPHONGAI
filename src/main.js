@@ -941,7 +941,11 @@ app.whenReady().then(() => {
   youtubeReferer();
   createWindow();
   setTimeout(() => sched.start(), 8000); // để Codex / Gateway kịp sẵn sàng, rồi chạy bù lượt lỡ
-  chromeLink = new ChromeLink({ onChat: (c) => chat.importChrome(c), onProjects: () => chat.knownProjects(), log: (t) => console.warn(t) });
+  chromeLink = new ChromeLink({
+    onChat: (c) => chat.importChrome(c), onProjects: () => chat.knownProjects(), log: (t) => console.warn(t),
+    // người dùng bấm «Dùng đăng nhập trang này trong Văn Phòng AI» trên SIMI cho Chrome → trình duyệt cạnh khung chat dùng chung đăng nhập
+    onCookies: (d) => { if (!browserPane) throw new Error('Trình duyệt cạnh khung chat chưa sẵn sàng trên máy này'); return browserPane.importCookies(d); },
+  });
   chromeLink.listen().then(() => {
     // thư mục extension được tạo sau khi mở app (cài SIMI, cập nhật) → kiểm tra lại định kỳ, thiếu file thì ghi
     setInterval(() => { try { if (!fs.existsSync(chromeLink.linkFile())) chromeLink.writeLink(); } catch { /* phụ */ } }, 5 * 60 * 1000).unref();

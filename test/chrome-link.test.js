@@ -77,3 +77,65 @@ test('extension lấy danh sách dự án; chọn dự án → đoạn chat nằ
   await post(link, chat(m1, { project: '' }));
   assert.equal(e.store.get(threadId).project, '', 'chọn lại "Đoạn chat chung"');
 });
+
+// ---------- dùng chung đăng nhập: SIMI cho Chrome gửi cookie của 1 trang → trình duyệt cạnh khung chat ----------
+const postCookies = (link, body, headers = {}) => fetch(`http://127.0.0.1:${link.port}/v1/chrome-cookies`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vp-token': link.token, ...headers }, body: JSON.stringify(body) });
+const future = Math.floor(Date.now() / 1000) + 86400;
+const ck = (name, domain, extra = {}) => ({ name, value: 'v-' + name, domain, hostOnly: !domain.startsWith('.'), path: '/', secure: true, httpOnly: true, sameSite: 'lax', session: false, expirationDate: future, ...extra });
+
+test('nhận đăng nhập: chỉ cookie đúng tên miền, bỏ Google / hết hạn / sai dạng, cần mã bí mật', async (t) => {
+  const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'vpai-ck-'));
+  const got = [];
+  const link = new ChromeLink({ onChat: () => null, dir: () => ext, onCookies: async (d) => { got.push(d); return { imported: d.cookies.length, failed: 0 }; } });
+  await link.listen(); t.after(() => link.stop());
+  assert.equal((await postCookies(link, { site: 'mysapo.net', cookies: [ck('sid', '.mysapo.net')] }, { 'x-vp-token': 'sai' })).status, 401);
+  assert.equal((await postCookies(link, { site: 'mysapo.net', cookies: [ck('sid', '.mysapo.net')] }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await postCookies(link, { site: 'google.com', cookies: [ck('SID', '.google.com')] })).status, 400);
+  assert.equal((await postCookies(link, { site: 'mail.google.com.vn'.replace('mail.', ''), cookies: [ck('SID', '.google.com.vn')] })).status, 400);
+  assert.equal((await postCookies(link, { site: 'mysapo.net', cookies: [ck('x', '.evil.com')] })).status, 400, 'không có cookie nào thuộc tên miền');
+  const r = await postCookies(link, { site: 'mysapo.net', url: 'https://shop.mysapo.net', cookies: [
+    ck('sid', '.mysapo.net'), ck('__Host-csrf', 'shop.mysapo.net', { session: true, expirationDate: undefined }),
+    ck('khac', '.evil.com'), ck('cu', '.mysapo.net', { expirationDate: 1000 }), ck('bad name', '.mysapo.net'), ck('v', '.mysapo.net', { value: 'a\nb' }),
+  ] });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.deepEqual([j.ok, j.site, j.imported], [true, 'mysapo.net', 2]);
+  const d = got.at(-1);
+  assert.deepEqual(d.cookies.map((c) => c.name), ['sid', '__Host-csrf']);
+  assert.equal(d.cookies[1].hostOnly, true); assert.equal(d.cookies[1].expirationDate, undefined, 'cookie phiên không có hạn');
+  // app chưa có trình duyệt cạnh chat (không truyền onCookies) → 404 như bản cũ, extension báo cập nhật
+  const old = new ChromeLink({ onChat: () => null, dir: () => ext }); await old.listen(); t.after(() => old.stop());
+  assert.equal((await postCookies(old, { site: 'mysapo.net', cookies: [ck('sid', '.mysapo.net')] })).status, 404);
+});
+
+test('trình duyệt cạnh chat: thay cookie của đúng trang đó, cookie riêng tên miền không gắn domain, tải lại tab trang đó', async () => {
+  const { BrowserPane } = require('../src/browser/pane');
+  const jar = [
+    { name: 'sid', value: 'cu', domain: '.mysapo.net', path: '/', secure: true },
+    { name: 'giu', value: '1', domain: 'shopee.vn', path: '/', secure: true },
+  ];
+  const calls = { set: [], remove: [] };
+  const fake = { cookies: {
+    get: async () => jar.slice(),
+    remove: async (url, name) => { calls.remove.push([url, name]); },
+    set: async (d) => { if (d.name === 'loi') throw new Error('x'); calls.set.push(d); },
+    flushStore: async () => {},
+  } };
+  const events = []; const reloaded = [];
+  const pane = new BrowserPane({ getWindow: () => null, emit: (e) => events.push(e), connFile: '' });
+  pane.session = () => fake;
+  const tab = (u) => ({ view: { webContents: { isDestroyed: () => false, getURL: () => u, reload: () => reloaded.push(u) } } });
+  pane.tabs.set('a', tab('https://shop.mysapo.net/admin')); pane.tabs.set('b', tab('https://shopee.vn/')); pane.tabs.set('c', tab('about:blank'));
+  const r = await pane.importCookies({ site: 'mysapo.net', cookies: [
+    { name: 'sid', value: 'moi', domain: '.mysapo.net', hostOnly: false, path: '/', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: future },
+    { name: '__Host-csrf', value: 'z', domain: 'shop.mysapo.net', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'strict' },
+    { name: 'loi', value: '1', domain: '.mysapo.net', hostOnly: false, path: '/', secure: false },
+  ] });
+  assert.deepEqual(r, { site: 'mysapo.net', imported: 2, failed: 1 });
+  assert.deepEqual(calls.remove, [['https://mysapo.net/', 'sid']], 'chỉ xoá cookie cũ của mysapo.net, không đụng shopee.vn');
+  assert.equal(calls.set[0].domain, '.mysapo.net'); assert.equal(calls.set[0].url, 'https://mysapo.net/'); assert.equal(calls.set[0].expirationDate, future);
+  assert.equal(calls.set[1].domain, undefined, '__Host- / cookie riêng tên miền: không gắn domain'); assert.equal(calls.set[1].url, 'https://shop.mysapo.net/');
+  assert.deepEqual(reloaded, ['https://shop.mysapo.net/admin']);
+  assert.ok(events.some((e) => e.type === 'toast' && /mysapo\.net/.test(e.text) && /2 cookie/.test(e.text)));
+  assert.ok(!JSON.stringify(events).includes('moi'), 'không đưa giá trị cookie ra giao diện / log');
+});
